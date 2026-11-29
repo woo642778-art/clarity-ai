@@ -1,0 +1,50 @@
+{
+  "environment": "Chromium, synthetic image with simulated canvas access denial, mocked runtime/background capture call using real browser screenshot and production coordinate mapping; GPU and Worker disabled",
+  "mapping": {
+    "x": 0,
+    "y": 0,
+    "cw": 320,
+    "ch": 480,
+    "map": {
+      "w": 390,
+      "h": 700,
+      "sx": 1,
+      "sy": 1,
+      "ox": 0,
+      "oy": 0,
+      "method": "viewport-fit",
+      "reportedDPR": 3
+    }
+  },
+  "ambiguous_offset_rejected": true,
+  "fallback": {
+    "blocked": 1,
+    "attempts": 1,
+    "replies": 1,
+    "state": "화면 확대 표시 · 640×960 · 203ms",
+    "visible": 1,
+    "entries": [
+      {
+        "input": [
+          320,
+          480
+        ],
+        "output": [
+          640,
+          960
+        ],
+        "scaled": true,
+        "route": "화면 캡처 확대",
+        "backend": "Anime4K WASM SIMD · 로컬 x2"
+      }
+    ],
+    "source": "서버 403 · 픽셀 접근 불가",
+    "error": "이미지: 페이지 캐시/fetch: Load failed | 확장 백그라운드: fetch HTTP 403"
+  },
+  "limitations": [
+    "Native Orion captureVisibleTab was mocked; iOS device not tested.",
+    "Original access denial simulated; no website or server restrictions altered.",
+    "GPU and Worker disabled; actual Anime4K WASM path executed.",
+    "Reported output refers to captured region, not original image or full 4K."
+  ]
+}

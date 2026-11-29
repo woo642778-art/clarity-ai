@@ -1,0 +1,30 @@
+Anime4K — bloc97
+Source: https://github.com/bloc97/Anime4K
+Upscale: glsl/Upscale/Anime4K_Upscale_CNN_x2_S.glsl (blob e6ad7c218452014eaf70170cb5160e9ff427ffbe)
+Restore: glsl/Restore/Anime4K_Restore_CNN_S.glsl (blob 209bfbb6bd31331b09a7090e91f65be6f8b68dcf)
+The coefficients were extracted and converted to signed 16-bit fixed-point with scale 8192. The CNN was adapted to local WebGL2 and WebAssembly SIMD execution. Restore is a deblur/quality model, not LaMa inpainting.
+
+MIT License
+Copyright (c) 2019-2021 bloc97
+All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Additional user-supplied model files (unmodified):
+MI-GAN pipeline v2 — Picsart AI Research / Andranik Sargsyan. Upstream: https://github.com/Picsart-AI-Research/MI-GAN ; export: https://huggingface.co/andraniksargsyan/migan . Consult upstream MIT terms.
+Real-ESRGAN AnimeVideo v3 — xinntao / SkillSafe AI export. Upstream: https://github.com/xinntao/Real-ESRGAN ; export: https://huggingface.co/skillsafe-ai/realesr-animevideov3 . Published BSD-3-Clause; see models/licenses/Real-ESRGAN-BSD-3-Clause.txt.
+Watermark-Detection-YOLO11-ONNX — ayan4m1, based on Ultralytics YOLO11. https://huggingface.co/ayan4m1/Watermark-Detection-YOLO11-ONNX . Published AGPL-3.0. License text: https://www.gnu.org/licenses/agpl-3.0.html . Base project: https://github.com/ultralytics/ultralytics . This ZIP includes the extension JS source and unmodified model bytes. Full upstream source and redistribution obligations must be verified before any public distribution.

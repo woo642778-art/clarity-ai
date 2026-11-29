@@ -1,0 +1,48 @@
+{
+  "build": "5.0.6",
+  "verified": {
+    "javascript_syntax": [
+      "engine-400.js",
+      "background-400.js",
+      "panel-400.js"
+    ],
+    "geometry_browser_test": {
+      "viewport": [
+        390,
+        700
+      ],
+      "device_pixel_ratio": 3,
+      "test_image": [
+        320,
+        480
+      ],
+      "floating_overlay": [
+        220,
+        232
+      ],
+      "safe_runs": [
+        [
+          0,
+          220
+        ],
+        [
+          232,
+          480
+        ]
+      ],
+      "pointer_events_none_full_image": true
+    },
+    "foreground_button_browser_test": {
+      "button_tap": true,
+      "button_removed": true,
+      "recheck_requested": true,
+      "capture_scheduled": true,
+      "api_ping": "mocked"
+    }
+  },
+  "not_verified": [
+    "Orion iOS native captureVisibleTab invocation",
+    "target website end-to-end capture, neural processing, and compositing",
+    "actual screenshot capture in foreground test; scheduling and API ping were mocked"
+  ]
+}

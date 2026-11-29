@@ -1,0 +1,16 @@
+#include <wasm_simd128.h>
+static const float A[72]={0.0978989974f,-0.299771696f,-0.155613303f,-0.133143499f,0.0909750015f,-0.130509496f,0.0110246995f,-0.100835301f,0.159498796f,0.221003205f,0.0849661008f,0.0907867029f,0.268271595f,0.220122099f,0.0964244977f,0.1065346f,-0.157583401f,-0.00215429999f,-0.153578907f,-0.184448898f,-0.0058991001f,0.0835236982f,0.0475638993f,-0.0154264998f,0.205554694f,0.176058993f,-0.0390909985f,0.225380599f,-0.119087301f,0.193508402f,-0.0375840999f,0.239220694f,-0.0914034024f,-0.0372277014f,-0.135386094f,-0.424924493f,0.0167456008f,-0.0908697024f,0.297899395f,-0.245254695f,-0.0104590002f,0.0882615969f,0.221123695f,0.344305813f,-0.139112204f,-0.274724394f,-0.234923601f,-0.155738801f,-0.184035495f,-0.114113003f,-0.263123393f,-0.0193173997f,0.0465123989f,-0.0978970975f,-0.0146992002f,-0.184465706f,0.187092006f,0.176982895f,-0.153670102f,-0.174127698f,0.175756395f,-0.235265896f,-0.195557594f,0.292503297f,0.192506507f,-0.0263583008f,-0.0941248983f,0.31947881f,0.125603393f,0.224672705f,0.129009694f,0.138380393f};
+static const float B[8]={0.31690371f,-0.290794998f,-0.330625415f,-0.0462201014f,-0.00276420009f,0.3737562f,0.0584531985f,0.170281202f};
+static const float C[32]={-0.182654202f,-0.210814402f,0.187587693f,-0.0514349006f,0.126902103f,-0.115559801f,0.195926502f,-0.174635902f,-0.053568799f,0.0728595033f,0.0747437999f,-0.466729194f,0.178290397f,0.406903803f,-0.145951301f,-0.0346723013f,0.340690196f,-0.105243698f,-0.125340506f,-0.473142594f,-0.231579006f,0.116235599f,-0.0255452003f,-0.129707396f,0.0859021023f,-0.0966652036f,-0.29995349f,-0.462923586f,-0.200681001f,-0.153846905f,0.402611405f,0.117899999f};
+static const float D[4]={0.117772497f,-0.122658297f,-0.126681402f,-0.0138664003f};
+
+static inline float sum(v128_t v){return wasm_f32x4_extract_lane(v,0)+wasm_f32x4_extract_lane(v,1)+wasm_f32x4_extract_lane(v,2)+wasm_f32x4_extract_lane(v,3);}
+static inline int byte(int x){return x<0?0:x>255?255:x;}
+__attribute__((export_name("infer"))) void infer(const unsigned char *in,float *l,unsigned char *out,int w,int h){
+ int stride=w+2; for(int y=0;y<h;y++){float *row=l+(y+1)*stride;for(int x=0;x<w;x++){const unsigned char *p=in+4*(y*w+x);row[x+1]=(p[0]*.299f+p[1]*.587f+p[2]*.114f)/255.f;}row[0]=row[1];row[w+1]=row[w];}for(int x=0;x<stride;x++){l[x]=l[stride+x];l[(h+1)*stride+x]=l[h*stride+x];}
+ const v128_t z=wasm_f32x4_splat(0);for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+ const unsigned char *p=in+4*(y*w+x);if(!p[3])continue;const float *r=l+y*stride+x;float v[9]={r[0],r[1],r[2],r[stride],r[stride+1],r[stride+2],r[2*stride],r[2*stride+1],r[2*stride+2]};
+ float lo=v[4],hi=v[4];for(int j=0;j<9;j++){if(v[j]<lo)lo=v[j];if(v[j]>hi)hi=v[j];}if(hi-lo<.012f)continue;
+ v128_t a=wasm_v128_load(B),b=wasm_v128_load(B+4);for(int j=0;j<9;j++){v128_t q=wasm_f32x4_splat(v[j]);a=wasm_f32x4_add(a,wasm_f32x4_mul(q,wasm_v128_load(A+j*8)));b=wasm_f32x4_add(b,wasm_f32x4_mul(q,wasm_v128_load(A+j*8+4)));}a=wasm_f32x4_max(a,z);b=wasm_f32x4_max(b,z);
+ for(int k=0;k<4;k++){float delta=D[k]+sum(wasm_f32x4_add(wasm_f32x4_mul(a,wasm_v128_load(C+k*8)),wasm_f32x4_mul(b,wasm_v128_load(C+k*8+4))));if(delta>.12f)delta=.12f;if(delta<-.12f)delta=-.12f;unsigned char *q=out+4*((y*2+(k>>1))*w*2+x*2+(k&1));int d=(int)(delta*q[3]);q[0]=byte(q[0]+d);q[1]=byte(q[1]+d);q[2]=byte(q[2]+d);}
+ }}

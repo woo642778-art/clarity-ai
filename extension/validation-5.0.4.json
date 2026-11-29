@@ -1,0 +1,118 @@
+{
+  "environment": "Chromium local synthetic page; mocked extension API; GPU and Worker disabled",
+  "results": [
+    {
+      "mode": "fast",
+      "stacking_context": false,
+      "entries": [
+        {
+          "input": [
+            320,
+            180
+          ],
+          "output": [
+            640,
+            360
+          ],
+          "scaled": true,
+          "route": "원본 직접 표시",
+          "backend": "보간"
+        }
+      ],
+      "visible": 1,
+      "fallback": 0,
+      "img": [
+        320,
+        180
+      ],
+      "opacity": "0",
+      "done": 1,
+      "error": ""
+    },
+    {
+      "mode": "fast",
+      "stacking_context": true,
+      "entries": [
+        {
+          "input": [
+            320,
+            180
+          ],
+          "output": [
+            640,
+            360
+          ],
+          "scaled": true,
+          "route": "원본 이미지 교체",
+          "backend": "일반 보간"
+        }
+      ],
+      "visible": 1,
+      "fallback": 1,
+      "img": [
+        640,
+        360
+      ],
+      "opacity": "1",
+      "done": 1,
+      "error": ""
+    },
+    {
+      "mode": "uhd-live",
+      "stacking_context": true,
+      "entries": [
+        {
+          "input": [
+            320,
+            180
+          ],
+          "output": [
+            3840,
+            2160
+          ],
+          "scaled": true,
+          "route": "원본 이미지 교체",
+          "backend": "Live CNN 3×3 · WASM SIMD · 로컬 대체"
+        }
+      ],
+      "visible": 1,
+      "fallback": 1,
+      "img": [
+        3840,
+        2160
+      ],
+      "opacity": "1",
+      "done": 1,
+      "error": "",
+      "different_rgb_pixels_vs_canvas_interpolation_256sq": 64916
+    },
+    {
+      "mode": "uhd-live",
+      "stacking_context": "long",
+      "entries": [
+        {
+          "input": [
+            320,
+            1024
+          ],
+          "output": [
+            640,
+            2048
+          ],
+          "scaled": true,
+          "route": "원본 분할 표시",
+          "backend": "Live CNN 3×3 · WASM SIMD · 로컬 대체"
+        }
+      ],
+      "visible": 1,
+      "fallback": 0,
+      "img": [
+        320,
+        4000
+      ],
+      "opacity": "1",
+      "done": 0,
+      "error": ""
+    }
+  ]
+}

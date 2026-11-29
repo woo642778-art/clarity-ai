@@ -1,0 +1,41 @@
+{
+  "esr.onnx": {
+    "source": "user-supplied file",
+    "original_name": "RealESRGAN_x4plus_anime_6B.onnx",
+    "bytes": 17939965,
+    "sha256": "eaccc72bee5ac97e5eaaf9c29323427d641b6d5774f965e3e23185ce6f6637ee"
+  },
+  "lama.onnx": {
+    "source": "user-supplied file",
+    "original_name": "lama_512_int8.onnx",
+    "bytes": 62074990,
+    "sha256": "cab19978adc306622fe37ef60d4a52103b99c98141d499c2a2366a7ed1255dbe"
+  },
+  "onnxruntime-web-1.22.0.tgz": {
+    "source": "user-supplied file",
+    "original_name": "onnxruntime-web-1.22.0.tgz",
+    "bytes": 20387966,
+    "sha256": "e293551f9d36d003e293d0f2937fee7b3dfdcef76d71d1449b55e2d4157c7aea"
+  },
+  "migan.onnx": {
+    "source": "user-supplied file",
+    "original_name": "migan_pipeline_v2.onnx",
+    "reported_upstream": "https://huggingface.co/andraniksargsyan/migan",
+    "bytes": 28079181,
+    "sha256": "6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b"
+  },
+  "anime.onnx": {
+    "source": "user-supplied file",
+    "original_name": "model.onnx",
+    "reported_upstream": "https://huggingface.co/skillsafe-ai/realesr-animevideov3",
+    "bytes": 2492908,
+    "sha256": "78baa685a1a92cac6e14ab2af2a8ad0ef56fa48629563b1414e3a7acc54d86e2"
+  },
+  "detector.onnx": {
+    "source": "user-supplied file",
+    "original_name": "model.onnx 2",
+    "reported_upstream": "https://huggingface.co/ayan4m1/Watermark-Detection-YOLO11-ONNX",
+    "bytes": 11068970,
+    "sha256": "f3638870eedb2ac4ea202d25da35ac2ae520ba33d572479d1d9cfc671aaa253e"
+  }
+}

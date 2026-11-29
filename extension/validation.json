@@ -1,0 +1,59 @@
+{
+  "build": "5.0.3",
+  "environment": "Chromium synthetic four-strip compositing fixture; not Orion iOS",
+  "seam_test": [
+    {
+      "dpr": 1,
+      "version": "old",
+      "seam_pixels_at_center": 24
+    },
+    {
+      "dpr": 1,
+      "version": "new",
+      "seam_pixels_at_center": 0
+    },
+    {
+      "dpr": 2,
+      "version": "old",
+      "seam_pixels_at_center": 48
+    },
+    {
+      "dpr": 2,
+      "version": "new",
+      "seam_pixels_at_center": 0
+    },
+    {
+      "dpr": 3,
+      "version": "old",
+      "seam_pixels_at_center": 77
+    },
+    {
+      "dpr": 3,
+      "version": "new",
+      "seam_pixels_at_center": 0
+    }
+  ],
+  "fractional_gap_test": [
+    [
+      {
+        "x": 0,
+        "y": 152,
+        "w": 340,
+        "h": 448
+      }
+    ],
+    [
+      {
+        "x": 0,
+        "y": 151.327,
+        "w": 340,
+        "h": 448.673
+      }
+    ]
+  ],
+  "syntax_checks": "passed",
+  "known_limitations": [
+    "No real website or iOS device test",
+    "Different source colors or incomplete coverage may still produce visible boundaries"
+  ]
+}

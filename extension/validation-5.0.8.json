@@ -1,0 +1,71 @@
+{
+  "build": "5.0.8",
+  "verified": {
+    "synthetic_coordinate_cases": [
+      {
+        "scale": 1,
+        "offset": 0,
+        "measured": 1,
+        "crop": [
+          390,
+          520
+        ],
+        "retainedMarkersRejected": true,
+        "movementRejected": true,
+        "missingMarkersRejected": true
+      },
+      {
+        "scale": 2,
+        "offset": 78,
+        "measured": 78,
+        "crop": [
+          780,
+          1040
+        ],
+        "retainedMarkersRejected": true,
+        "movementRejected": true,
+        "missingMarkersRejected": true
+      },
+      {
+        "scale": 3,
+        "offset": 141,
+        "measured": 141,
+        "crop": [
+          1170,
+          1560
+        ],
+        "retainedMarkersRejected": true,
+        "movementRejected": true,
+        "missingMarkersRejected": true
+      },
+      {
+        "scale": 2.5,
+        "offset": 110,
+        "measured": 110,
+        "crop": [
+          975,
+          1300
+        ],
+        "retainedMarkersRejected": true,
+        "movementRejected": true,
+        "missingMarkersRejected": true
+      }
+    ],
+    "chromium_rendered_markers": {
+      "device_pixel_ratio": 3,
+      "simulated_browser_top_offset_px": 141,
+      "measured_offset_px": 141,
+      "clean_frame_verified": true
+    },
+    "mocked_message_flow": {
+      "natural_failure_to_measure_to_clean": true,
+      "marks_removed_before_clean": true
+    },
+    "javascript_syntax": true
+  },
+  "not_verified": [
+    "Orion iOS native capture API and actual website",
+    "end-to-end upscale on Orion iOS",
+    "latency on iOS"
+  ]
+}
