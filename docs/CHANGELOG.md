@@ -22,5 +22,6 @@ These entries summarize recovered version snapshots, not original Git commits or
 | 5.0.8 | Dithering and restoration blending adjustments |
 | 5.0.9 | Marker rate-limit attempt, dithering and restoration threshold adjustments |
 | 5.1.0 | 403 originals retried with browser cookies and page referrer (winning strategy remembered per host); measured capture map persisted per viewport so markers show at most once per viewport size, 30 s recalibration floor, 3 px markers; cross-origin images graded as one element with a CSS chain fitted to the learned LUT on the image's own pixels, so tiles no longer carry a separate LUT; Liquid Glass panel; Orion iOS lite package (`--lite`); missing-model jobs refused before upload |
+| 5.1.1 | Captures containing calibration-marker residue are rejected before they become tiles (fixes markers baked into upscaled images); capture refused while another Clarity engine runs in the page (two installed versions); 350 ms + frame settle after marker removal; no capture while markers are on screen |
 
 v5.0.8 and v5.0.9 inherited earlier validation records; those are not independent end-to-end regression tests.

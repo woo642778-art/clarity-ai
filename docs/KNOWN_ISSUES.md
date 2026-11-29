@@ -1,6 +1,6 @@
 # Known issues
 
-Status: experimental, v5.1.0.
+Status: experimental, v5.1.1.
 
 1. Original image requests may fail with HTTP 403 or unreadable cross-origin pixels. Preserve the original if neither a permitted source nor capture is available.
 2. Orion iOS capture requests can fail or time out. Six-point calibration (3 px) can still be visible once per viewport size; the stored map is reused afterwards and rejected if page probes disagree. Not verified on-device.
