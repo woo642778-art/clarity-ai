@@ -1,0 +1,141 @@
+{
+  "format": 1,
+  "version": "5.0.9",
+  "sources": {
+    "README.txt": "57cc0fcfb7124a66dbcb325a7c8f9a306c050769",
+    "THIRD_PARTY_LICENSES.txt": "414ef66a78b676c300b74cd1351f303ca478d8de",
+    "api-400.js": "ca81a192da1ddfadb743f07a2bd803da997b4e18",
+    "background-400.js": "63330412e6eb44175dc096022589561562ffe43d",
+    "bridge-400.js": "77903ee8934425c03138c8bd1d112513af851de8",
+    "color-420.js": "0b81f36f62f7ace5a01762f90bcf790da54fafba",
+    "direct-500.js": "d3f08a20051ea6993d6d28cc58a354f1b99e0758",
+    "engine-400.js": "66fa513d359859405e5cc0e9e7d8ee39e459e87b",
+    "glass-ribbon.svg": "ad9ede37c8b9440a4f0a8b02e3ecd8e98fe815b8",
+    "icons/128.png": "27437c591c6313ac99856186d2753972ecdefbb8",
+    "icons/32.png": "33802c9059fc55a05196a6515d8b359af200536a",
+    "learned-color-450.js": "6c71481de9847158e92936a4cefb548d275c79f2",
+    "live-cnn-490.c": "fea3905d0f1a65b97f2081dd240a185df1833a7f",
+    "lut-500.c": "36c88bda27caf1e74d4d16dd433102172c8a1325",
+    "manifest.json": "3487be619181d42dde4d610c564d44cff24747f1",
+    "models/licenses/LaMa-Apache-2.0.txt": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+    "models/licenses/ONNX-Runtime-MIT.txt": "d0bc5cc62047adc54c818bc9bf0d1b7153567217",
+    "models/licenses/Real-ESRGAN-BSD-3-Clause.txt": "238a0699979aadcc1cdf2deaf39d3a551ee2dc",
+    "models/provenance.json": "3fb515bbe6e1cf2feb7979b7a14db206085ccb86",
+    "neural-core-400.js": "0b18b031647d008806fd1736dc23a95a59bdeaf9",
+    "neural-worker-400.js": "c835adafbd2059a59cc2df32706b7de2bbb8e307",
+    "panel-400.css": "6ef040a78d8eb4b5c00eccecbdec73702453472f",
+    "panel-400.html": "700e4fbf99ef94dbd9cc80545e5f16e0a55c073d",
+    "panel-400.js": "3d5aa72dca6dadc8c1fd733ff79e6ec36bfa88f9",
+    "pixel-worker-400.js": "139d4fbb7e630db3021dd1ed72027d97f9ce0304",
+    "reader-410.js": "fe69f15659006f617d23a9c7ba96793a43cb0edd",
+    "reader-common-410.js": "84b224cefa5c2207dac321c2c6406630b5f653ae",
+    "reader-panel-410.js": "51bccfb65682577d440f1e9940ea5cc352c65baa",
+    "sr-470.js": "a91a1f57facb6bc9594b4301de9a97b3861ef1be",
+    "validation-5.0.1.json": "56f26b300ce0ac3c44b9b7b581bffc632245ce33",
+    "validation-5.0.4.json": "47c5b02366f7920a73fa0f9251c619123594694b",
+    "validation-5.0.5.json": "c81cbacf3ed8fbc33e799274c7788304462c3e57",
+    "validation-5.0.6.json": "f4fd39ce4e999ed07c859147f0dbbfa7b8f52074",
+    "validation-5.0.7.json": "3a25d7d710dbcfde6ff4f910e967b81f1d576d03",
+    "validation-5.0.8.json": "a50e40428a3044db9e74dcd6cde6464937f9fdbd",
+    "validation-5.0.9.json": "de533daf8d0d0e8b2e6228e00287844b1f69d5a5",
+    "validation.json": "adcfd5c0d045eed906f7fdacef73a43c2777d5e2"
+  },
+  "assets": [
+    {
+      "path": "models/anime.onnx",
+      "bytes": 2492908,
+      "sha256": "78baa685a1a92cac6e14ab2af2a8ad0ef56fa48629563b1414e3a7acc54d86e2",
+      "url": "https://huggingface.co/skillsafe-ai/realesr-animevideov3/resolve/185e9142d439d17e3fb99395600fb7d08af09de5/model.onnx"
+    },
+    {
+      "path": "models/color-classifier.onnx",
+      "bytes": 1084765,
+      "sha256": "8f29f082017c1864de6757b1f180c5cae6c1bff087163926305c03db5a403de9",
+      "url": "https://huggingface.co/square-zero-labs/image_adaptive_3dlut/resolve/6cd79ebec4e6c99f6917f899151ded5b9e50db6b/image_adaptive_3dlut_classifier_srgb.onnx"
+    },
+    {
+      "path": "models/color-identity.onnx",
+      "bytes": 3153,
+      "sha256": "6001c7efdc8ca5d7ad25adba9c45fa6814c20afe672242e1e52735a37e1abe0d",
+      "url": "https://huggingface.co/square-zero-labs/image_adaptive_3dlut/resolve/6cd79ebec4e6c99f6917f899151ded5b9e50db6b/image_adaptive_3dlut.onnx"
+    },
+    {
+      "path": "models/color-luts.bin",
+      "bytes": 1293756,
+      "sha256": "6df8549b6e5ccce9a6f93ef1799b5b1020e7b4426746ddbc5ca17685046dbe2d",
+      "url": "https://huggingface.co/square-zero-labs/image_adaptive_3dlut/resolve/6cd79ebec4e6c99f6917f899151ded5b9e50db6b/image_adaptive_3dlut_luts_srgb.bin"
+    },
+    {
+      "path": "models/detector.onnx",
+      "bytes": 11068970,
+      "sha256": "f3638870eedb2ac4ea202d25da35ac2ae520ba33d572479d1d9cfc671aaa253e",
+      "url": "https://huggingface.co/ayan4m1/Watermark-Detection-YOLO11-ONNX/resolve/b21dc27/onnx/model.onnx"
+    },
+    {
+      "path": "models/esr.onnx",
+      "bytes": null,
+      "sha256": "9a029dae374b2cd4c3eb2dbbed857e22e6d785687c767aa12828e7356b9fb378",
+      "url": "https://huggingface.co/skillsafe-ai/realesrgan-x4plus-anime-6b/resolve/c001be50fae1c7a2bae8b2b4dec5e6fcbdbcca96/model.onnx"
+    },
+    {
+      "path": "models/lama.onnx",
+      "bytes": 62074990,
+      "sha256": "cab19978adc306622fe37ef60d4a52103b99c98141d499c2a2366a7ed1255dbe",
+      "url": "https://huggingface.co/g-ronimo/lama/resolve/386a67cedf9b8bb4fe76798c10c8d77abc0a5cc8/lama_512_int8.onnx"
+    },
+    {
+      "path": "models/migan.onnx",
+      "bytes": 28079181,
+      "sha256": "6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b",
+      "url": "https://huggingface.co/andraniksargsyan/migan/resolve/1538c135034b8cfe7a8472f34d09c8a5a45b17a7/migan_pipeline_v2.onnx"
+    }
+  ],
+  "ort": {
+    "url": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz",
+    "bytes": 20387966,
+    "sha256": "e293551f9d36d003e293d0f2937fee7b3dfdcef76d71d1449b55e2d4157c7aea",
+    "members": [
+      {
+        "path": "models/ort/ort-wasm-simd-threaded.jsep.mjs",
+        "bytes": 44677,
+        "sha256": "1cbcba8f2c769c1eecbab66a1b1e55ef11704515bf4306373e3db3c37cf6dcd8",
+        "member": "package/dist/ort-wasm-simd-threaded.jsep.mjs"
+      },
+      {
+        "path": "models/ort/ort-wasm-simd-threaded.jsep.wasm",
+        "bytes": 21872216,
+        "sha256": "b45970d0632383a057c27ca5b660b216f8e00c17cf8db9f6207b5e4abc839368",
+        "member": "package/dist/ort-wasm-simd-threaded.jsep.wasm"
+      },
+      {
+        "path": "models/ort/ort-wasm-simd-threaded.mjs",
+        "bytes": 20856,
+        "sha256": "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8",
+        "member": "package/dist/ort-wasm-simd-threaded.mjs"
+      },
+      {
+        "path": "models/ort/ort-wasm-simd-threaded.wasm",
+        "bytes": 11210254,
+        "sha256": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4",
+        "member": "package/dist/ort-wasm-simd-threaded.wasm"
+      },
+      {
+        "path": "models/ort/ort.wasm.min.js",
+        "bytes": 48327,
+        "sha256": "65e09376df69107e881b5c34d2d37aed333a366b6d941073ec518168e269b87d",
+        "member": "package/dist/ort.wasm.min.js"
+      },
+      {
+        "path": "models/ort/ort.webgpu.min.js",
+        "bytes": 357648,
+        "sha256": "4dec2f5e74de2ec0f496d39ef55ec23762e8c6ca58cb958e691c9f2350a7b1c8",
+        "member": "package/dist/ort.webgpu.min.js"
+      }
+    ]
+  },
+  "original_esr": {
+    "path": "models/esr.onnx",
+    "bytes": 17939965,
+    "sha256": "eaccc72bee5ac97e5eaaf9c29323427d641b6d5774f965e3e23185ce6f6637ee"
+  }
+}
