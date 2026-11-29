@@ -23,5 +23,6 @@ These entries summarize recovered version snapshots, not original Git commits or
 | 5.0.9 | Marker rate-limit attempt, dithering and restoration threshold adjustments |
 | 5.1.0 | 403 originals retried with browser cookies and page referrer (winning strategy remembered per host); measured capture map persisted per viewport so markers show at most once per viewport size, 30 s recalibration floor, 3 px markers; cross-origin images graded as one element with a CSS chain fitted to the learned LUT on the image's own pixels, so tiles no longer carry a separate LUT; Liquid Glass panel; Orion iOS lite package (`--lite`); missing-model jobs refused before upload |
 | 5.1.1 | Captures containing calibration-marker residue are rejected before they become tiles (fixes markers baked into upscaled images); capture refused while another Clarity engine runs in the page (two installed versions); 350 ms + frame settle after marker removal; no capture while markers are on screen |
+| 5.1.2 | Device report (Orion iOS, 5.1.1): capture 20/21 received, 1 calibration then calibrated-reuse, 3 upscaled tiles shown, originals still HTTP 403 (20). Content-script original fetch retried with page cookies and full referrer; per-strategy original errors shown in the panel |
 
 v5.0.8 and v5.0.9 inherited earlier validation records; those are not independent end-to-end regression tests.
