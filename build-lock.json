@@ -19,7 +19,7 @@
     "manifest.json": "3487be619181d42dde4d610c564d44cff24747f1",
     "models/licenses/LaMa-Apache-2.0.txt": "d645695673349e3947e8e5ae42332d0ac3164cd7",
     "models/licenses/ONNX-Runtime-MIT.txt": "d0bc5cc62047adc54c818bc9bf0d1b7153567217",
-    "models/licenses/Real-ESRGAN-BSD-3-Clause.txt": "238a0699979aadcc1cdf2deaf39d3a551ee2dc",
+    "models/licenses/Real-ESRGAN-BSD-3-Clause.txt": "238a0699979aadcc1cdf2deaf39d3a3b551ee2dc",
     "models/provenance.json": "3fb515bbe6e1cf2feb7979b7a14db206085ccb86",
     "neural-core-400.js": "0b18b031647d008806fd1736dc23a95a59bdeaf9",
     "neural-worker-400.js": "c835adafbd2059a59cc2df32706b7de2bbb8e307",
