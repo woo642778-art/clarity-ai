@@ -18,7 +18,7 @@ macOS/Linux에서 Python 명령이 python3인 경우 python 대신 python3를 �
 
 Output: dist/Clarity_AI_Orion_iOS_v5.0.9-public-esr.zip
 
-**Important:** 공개 재현 빌드는 원본 ESR 모델과 동일한 계열의 고정된 공개 FP32 Real-ESRGAN x4plus anime 6B ONNX 내보내기를 사용합니다. 이 모델의 SHA-256은 기존 배포본과 다릅니다. 나머지 13개 외부 자산의 원본 해시와 37개 소스 파일의 Git blob 해시를 검증합니다. 실제 다운로드 및 CI 성공 여부는 [Actions](../../actions/workflows/build.yml)에서 확인하세요. 이전 원본 ZIP과 완전히 동일한 파일 구성 및 모델이 필요하면 아래의 선택적 원본 복원 모드를 사용합니다. 실제 Orion iOS 품질/동작은 별도 검증 대상입니다.
+**Important:** 공개 재현 빌드는 원본 ESR 모델과 동일한 계열의 고정된 공개 FP32 Real-ESRGAN x4plus anime 6B ONNX 내보내기를 사용합니다. 이 모델의 SHA-256은 기존 배포본과 다릅니다. 나머지 13개 외부 자산의 원본 해시와 37개 소스 파일의 Git blob 해시를 검증합니다. [2026-11-29 GitHub Actions 검증](https://github.com/woo642778-art/clarity-ai/actions/runs/46269414806): 신규 체크아웃, 37개 소스 검증, 의존성 다운로드, 설치 ZIP 생성, 실제 ESR 4배 CPU 추론, 동일 러너에서 반복 빌드 ZIP SHA-256 일치까지 모두 통과했습니다. 이후 실행 상태는 [Actions](https://github.com/woo642778-art/clarity-ai/actions/workflows/build.yml)에서 확인하세요. 이전 원본 ZIP과 완전히 동일한 파일 구성 및 모델이 필요하면 아래의 선택적 원본 복원 모드를 사용합니다. 실제 Orion iOS 품질/동작은 별도 검증 대상입니다.
 
 ## Development
 
@@ -37,7 +37,7 @@ The build report in dist/*.build.json records the exact dependency hashes and va
 
 ## GitHub Actions
 
-Open [Build Clarity extension](../../actions/workflows/build.yml). A change to the build or extension files triggers CI. The workflow checks the source, downloads pinned dependencies, builds the ZIP, runs actual ESR CPU inference and compares a second offline build. It uploads a build report. A manual run can optionally upload the installer after third-party redistribution rights have been verified (publish_artifact). No secrets are required to run the default build.
+Open [Build Clarity extension](https://github.com/woo642778-art/clarity-ai/actions/workflows/build.yml). A change to the build or extension files triggers CI. The workflow checks the source, downloads pinned dependencies, builds the ZIP, runs actual ESR CPU inference and compares a second offline build. It uploads a build report. A manual run can optionally upload the installer after third-party redistribution rights have been verified (publish_artifact). No secrets are required to run the default build.
 
 ## Installation
 
