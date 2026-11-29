@@ -1,12 +1,13 @@
 # Known issues
 
-Status: experimental, v5.0.9.
+Status: experimental, v5.1.0.
 
 1. Original image requests may fail with HTTP 403 or unreadable cross-origin pixels. Preserve the original if neither a permitted source nor capture is available.
-2. Orion iOS capture requests can fail or time out. Six-point calibration can be visible; the rate-limit attempt is not verified on-device.
-3. Color discontinuities may appear at boundaries between processed and unprocessed image regions. Dithering alone does not prove a seam fix.
+2. Orion iOS capture requests can fail or time out. Six-point calibration (3 px) can still be visible once per viewport size; the stored map is reused afterwards and rejected if page probes disagree. Not verified on-device.
+3. Color discontinuities may appear at boundaries between processed and unprocessed image regions. For cross-origin images 5.1.0 applies one CSS transform fitted to the learned LUT to the whole element instead of grading tiles separately; this approximates the LUT (brightness, contrast, saturation only) and is not verified on-device.
 4. Region restoration may fail, produce artifacts, or be rejected. Preserve original pixels on failure.
-5. The UHD target is not proof of new spatial detail or native 4× model inference.
-6. Published performance numbers from earlier versions were measured using different models and synthetic environments; they are not equivalent quality benchmarks or iOS guarantees.
+5. Measured on 2026-11-29 with the bundled YOLO11 watermark model (CPU ONNX Runtime, synthetic pages): a single "site URL" text overlay never exceeded score 0.20 at native 640 px, against the 0.72 acceptance threshold; only large tiled stock-style watermarks approached it (0.75). Automatic neural detection therefore does not find typical webtoon site-URL watermarks; restoration of those relies on the repeat-consensus and template detectors (which need readable pixels) or on manual region restoration.
+6. The UHD target is not proof of new spatial detail or native 4× model inference.
+7. Published performance numbers from earlier versions were measured using different models and synthetic environments; they are not equivalent quality benchmarks or iOS guarantees.
 
 Required before a stable release: actual-device testing, stage-specific logs, visible-output checks, pixel comparisons, continuous scrolling and memory tests, third-party model license clearance.

@@ -21,5 +21,6 @@ These entries summarize recovered version snapshots, not original Git commits or
 | 5.0.7 | Six-point active coordinate calibration |
 | 5.0.8 | Dithering and restoration blending adjustments |
 | 5.0.9 | Marker rate-limit attempt, dithering and restoration threshold adjustments |
+| 5.1.0 | 403 originals retried with browser cookies and page referrer (winning strategy remembered per host); measured capture map persisted per viewport so markers show at most once per viewport size, 30 s recalibration floor, 3 px markers; cross-origin images graded as one element with a CSS chain fitted to the learned LUT on the image's own pixels, so tiles no longer carry a separate LUT; Liquid Glass panel; Orion iOS lite package (`--lite`); missing-model jobs refused before upload |
 
 v5.0.8 and v5.0.9 inherited earlier validation records; those are not independent end-to-end regression tests.

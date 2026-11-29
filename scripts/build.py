@@ -17,6 +17,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / "build-lock.json").read_text(encoding="utf-8"))
 LIMIT = 100 * 1024 * 1024
+# Lite build for Orion iOS: omits the large optional ONNX models (neural inpainting, Real-ESRGAN, YOLO detector).
+# GPU CNN, Anime4K, AnimeVideo v3, adaptive LUT colour and exemplar restoration remain.
+LITE_EXCLUDE = {"models/lama.onnx", "models/migan.onnx", "models/esr.onnx", "models/detector.onnx"}
 
 def sha(b):
     return hashlib.sha256(b).hexdigest()
@@ -67,7 +70,7 @@ def download(spec, cache, offline):
     for attempt in range(3):
         try:
             print("Fetching " + url, flush=True)
-            req = urllib.request.Request(url, headers={"User-Agent": "Clarity-AI-Build/5.0.9"})
+            req = urllib.request.Request(url, headers={"User-Agent": "Clarity-AI-Build/" + LOCK["version"]})
             with urllib.request.urlopen(req, timeout=120) as response:
                 if not response.geturl().startswith("https://"):
                     raise ValueError("insecure redirect")
@@ -85,7 +88,7 @@ def sources(dev):
         f = ROOT / "extension" / name
         b = f.read_bytes()
         if not dev and git_blob(b) != expected:
-            raise ValueError("source differs from v5.0.9: " + name + " (use --dev for intentional edits)")
+            raise ValueError("source differs from v" + LOCK["version"] + ": " + name + " (use --dev for intentional edits)")
         data[name] = b
     if dev:
         # Include new source files, but never local secrets or generated models.
@@ -130,7 +133,8 @@ def main():
     p.add_argument("--check-source", action="store_true", help="validate source only, no downloads")
     p.add_argument("--offline", action="store_true", help="use verified local asset cache only")
     p.add_argument("--cache-dir", type=Path, default=ROOT / ".cache" / "assets")
-    p.add_argument("--original-zip", type=Path, help="optional original v5.0.9 archive; produces original ESR build and seeds cache")
+    p.add_argument("--original-zip", type=Path, help="optional original v5.0.9 archive; produces original ESR build and seeds cache (not with --lite)")
+    p.add_argument("--lite", action="store_true", help="Orion iOS lite package without the large optional ONNX models")
     p.add_argument("--output", type=Path)
     args = p.parse_args()
     data, version = sources(args.dev)
@@ -139,6 +143,10 @@ def main():
     cache = args.cache_dir
     assets = [dict(x) for x in LOCK["assets"]]
     original = args.original_zip is not None
+    if original and args.lite:
+        raise ValueError("--lite cannot be combined with --original-zip")
+    if args.lite:
+        assets = [x for x in assets if x["path"] not in LITE_EXCLUDE]
     if original:
         # Archive input is optional, never required for the normal public rebuild.
         assets = [dict(LOCK["original_esr"]) if x["path"] == "models/esr.onnx" else x for x in assets]
@@ -161,7 +169,7 @@ def main():
                 remember(tar.extractfile(member).read(), item, cache)
     for item in LOCK["ort"]["members"]:
         data[item["path"]] = verify((cache / item["sha256"]).read_bytes(), item)
-    variant = "original-assets" if original else "public-esr"
+    variant = "original-assets" if original else ("lite" if args.lite else "public-esr")
     # Report actual asset hashes; historical provenance remains preserved in the source.
     report = {
         "version": version, "variant": variant, "modified_source_allowed": args.dev,
@@ -169,7 +177,8 @@ def main():
         "assets": [{"path": x["path"], "sha256": sha(data[x["path"]]), "bytes": len(data[x["path"]]), "url": x.get("url")} for x in assets + LOCK["ort"]["members"]],
         "source_count": len(data) - len(assets) - len(LOCK["ort"]["members"]),
         "runtime": {"url": LOCK["ort"]["url"], "sha256": LOCK["ort"]["sha256"]},
-        "device_test": "not performed"
+        "device_test": "not performed",
+        "omitted_models": sorted(LITE_EXCLUDE) if args.lite else []
     }
     if not original or args.dev:
         data["BUILD_INFO.json"] = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode()
