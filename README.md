@@ -1,34 +1,67 @@
 # Clarity AI Orion
 
-Orion iOS를 대상으로 개발 중인 온디바이스 이미지 품질 개선 브라우저 확장 프로그램입니다.
+Orion iOS용 온디바이스 이미지 품질 개선 확장 프로그램. 개발 기준 버전: v5.0.9 (experimental).
 
-**개발 스냅샷: v5.0.9 (2026-11-29)** · 실기기 검증 미완료
+## Quick start / 리빌드
 
-## 기능
+이 저장소만 복제하면 빌드 스크립트가 필요한 모델 및 ONNX Runtime Web 1.22.0을 공개 원본에서 다운로드하고 SHA-256을 검증합니다. 이전 설치 ZIP이나 ChatGPT 대화, 개인 API 키는 일반 빌드에 필요하지 않습니다. 인터넷 연결이 필요합니다.
 
-- 공간 보간, 경량 CNN, Anime4K, ONNX 기반 초해상도
-- 화면 비율을 유지하는 UHD 목표 출력 및 긴 이미지 분할 처리
-- ONNX 분류기와 33³ LUT 기반 적응형 색감 보정
-- 이미지 영역 복원 및 원본 비교
-- WebGL2 직접 렌더링, WASM 및 Canvas 대체 처리
-- 광고/팝업 필터, 읽기 위치 저장, 반투명 글래스 UI
+Requirements: Git, Python 3.10+ (CI: 3.12), Node.js (CI: 22).
 
-## 현재 상태
-
-이 저장소는 개발 자료 이관 중입니다. 이 README만으로 확장 프로그램을 설치할 수 없습니다. 전체 소스 및 모델 자산은 별도로 준비해야 합니다.
-
-v5.0.9에는 캡처 기준점 표시 빈도 제한, LUT 디더링 변경, 복원 관련 임계값 변경이 포함됩니다. 이 변경은 구문 검사만 확인되었으며, 기준점 깜빡임, 색감 경계선, 복원 실패가 해결되었다는 실기기 검증은 없습니다. 이전 버전의 Chromium 모의 테스트는 Orion iOS에서의 성공을 보장하지 않습니다. 원본 접근이 거부되거나 브라우저가 캡처를 허용하지 않으면 원본을 유지해야 합니다.
-
-## 구조 (예정)
-
-```
-extension/     Manifest V2, JS/CSS/HTML, C 소스, 아이콘
-docs/          개발 이력, 아키텍처, 검증 기록, 모델 목록
-scripts/       검사 및 패키징 도구
+```bash
+git clone https://github.com/woo642778-art/clarity-ai.git
+cd clarity-ai
+python scripts/build.py
 ```
 
-## 모델과 배포
+macOS/Linux에서 Python 명령이 python3인 경우 python 대신 python3를 사용하세요. Windows에서는 py -3 scripts/build.py도 가능합니다.
 
-Anime4K, ONNX Runtime, Real-ESRGAN, LaMa, MI-GAN 및 YOLO11 기반 모델 등 외부 구성 요소가 사용됩니다. 개별 라이선스와 정확한 모델 파일의 출처·재배포 권한을 확인해야 합니다. 사용자 제공 색감 모델의 공개 재배포 권한도 확인되지 않았습니다. 권한이 확인되기 전에는 해당 모델 및 이를 포함하는 설치 ZIP을 공개 배포하지 않습니다. 프로젝트 전체에 임의의 오픈소스 라이선스를 선언하지 않습니다.
+Output: dist/Clarity_AI_Orion_iOS_v5.0.9-public-esr.zip
 
-이미지 및 화면 처리는 사용 권한이 있는 콘텐츠와 브라우저 권한 범위에서 사용해야 합니다. 개인정보나 개인 스크린샷은 저장소에 포함하지 않습니다.
+**Important:** 공개 재현 빌드는 원본 ESR 모델과 동일한 계열의 고정된 공개 FP32 Real-ESRGAN x4plus anime 6B ONNX 내보내기를 사용합니다. 이 모델의 SHA-256은 기존 배포본과 다릅니다. 나머지 13개 외부 자산의 원본 해시와 37개 소스 파일의 Git blob 해시를 검증합니다. 실제 다운로드 및 CI 성공 여부는 [Actions](../../actions/workflows/build.yml)에서 확인하세요. 이전 원본 ZIP과 완전히 동일한 파일 구성 및 모델이 필요하면 아래의 선택적 원본 복원 모드를 사용합니다. 실제 Orion iOS 품질/동작은 별도 검증 대상입니다.
+
+## Development
+
+```bash
+# Validate unchanged source (no network)
+python scripts/build.py --check-source
+# Build modified extension source
+python scripts/build.py --dev
+# Rebuild from the verified cache without network
+python scripts/build.py --offline
+# Optional archival reproduction using the original installation ZIP
+python scripts/build.py --original-zip Clarity_AI_Orion_iOS_v5.0.9.zip --offline
+```
+
+The build report in dist/*.build.json records the exact dependency hashes and variant. ZIP timestamps and entry order are fixed; CI compares two archives built on the same runner. For a deliberately edited checkout use --dev. To cut a new release, update versioning, source lock and workflow/tests together.
+
+## GitHub Actions
+
+Open [Build Clarity extension](../../actions/workflows/build.yml). A change to the build or extension files triggers CI. The workflow checks the source, downloads pinned dependencies, builds the ZIP, runs actual ESR CPU inference and compares a second offline build. It uploads a build report. A manual run can optionally upload the installer after third-party redistribution rights have been verified (publish_artifact). No secrets are required to run the default build.
+
+## Installation
+
+Extract the generated ZIP; manifest.json must be at the root. On a desktop Chromium test browser, use developer mode and Load unpacked (Manifest V2 support depends on the browser version). For Orion iOS use the extension import/install mechanism supported by the installed Orion build. This repository does not include a signed iOS application or guarantee every Orion API is supported.
+
+## Project layout
+
+| Path | Purpose |
+| --- | --- |
+| extension/ | v5.0.9 source, manifest, UI, engine, embedded WASM and notices |
+| build-lock.json | Original source identities and pinned model/runtime dependency hashes |
+| scripts/build.py | Source checking, dependency download, cache and reproducible ZIP packaging |
+| scripts/smoke.py | Real ONNX ESR inference smoke test |
+| .github/workflows/build.yml | Clean-checkout build, smoke test and deterministic rebuild check |
+| docs/ | Architecture, development history, known issues and recovery |
+| dist/ | Generated ZIP and build report (not tracked) |
+| .cache/assets/ | Verified downloaded dependencies (not tracked) |
+
+## Features and limitations
+
+Spatial interpolation, lightweight CNN, Anime4K, ONNX super-resolution; adaptive 33³ LUT color grading; authorized image region restoration; WebGL2/WASM/Canvas rendering; reading continuity and optical-glass UI. The v5.0.9 snapshot has known capture timeout, visible calibration markers, color seam and restoration issues. Historic simulated tests are not proof of device reliability. Server restrictions and browser capture permissions must be respected.
+
+Read [Architecture](docs/ARCHITECTURE.md), [Development history](docs/CHANGELOG.md), [Known issues](docs/KNOWN_ISSUES.md), [Build guide](docs/BUILD.md), [Model inventory](docs/MODELS.md), and [Recovery notes](docs/RECOVERY.md).
+
+## Licensing
+
+Third-party models are retrieved from their publishers rather than checked into Git. The detector is declared AGPL-3.0 by its publisher; the public ESR export is BSD-3-Clause; other model and runtime notices must be audited before redistributing a built installer. The project does not claim a blanket license for all components. Use only content you are authorized to process. Public CI defaults to publishing a report, not the installer.
