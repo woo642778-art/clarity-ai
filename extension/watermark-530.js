@@ -114,14 +114,17 @@ var ClarityWatermark53 = (() => {
   function patch(d, W, x, y, w, h) { const P = new Float32Array(w * h * 3); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const s = ((y + j) * W + x + i) * 4, t = (j * w + i) * 3; P[t] = d[s] / 255; P[t + 1] = d[s + 1] / 255; P[t + 2] = d[s + 2] / 255; } return P; }
   function lumaPatch(P, n) { const L = new Float32Array(n); for (let i = 0; i < n; i++) L[i] = P[i * 3] * 0.299 + P[i * 3 + 1] * 0.587 + P[i * 3 + 2] * 0.114; return L; }
 
-  function learn(instances0) {
+  function learnFrame(instances0, P0) {
     // Grow the common frame to everything that is consistent across instances (whole text block and logo).
-    const P0 = 48, base = instances0[0];
-    const gx0 = Math.max(0, base.x - P0), gy0 = Math.max(0, base.y - P0);
-    const inst = instances0.map(s => ({ ...s, x: s.x - (base.x - gx0), y: s.y - (base.y - gy0) }));
-    let w = Math.min(...inst.map(s => s.img.W - s.x)), h = Math.min(...inst.map(s => s.img.H - s.y));
-    w = Math.min(w, base.w + 2 * P0); h = Math.min(h, base.h + 2 * P0);
-    if (inst.some(s => s.x < 0 || s.y < 0) || w < 24 || h < 12) return null;
+    const base = instances0[0];
+    // Grow each side by P0, limited by the room every instance has inside its image.
+    const L = Math.min(P0, ...instances0.map(s0 => s0.x)), T = Math.min(P0, ...instances0.map(s0 => s0.y));
+    const Rr = Math.min(P0, ...instances0.map(s0 => s0.img.W - (s0.x + s0.w))), Bb = Math.min(P0, ...instances0.map(s0 => s0.img.H - (s0.y + s0.h)));
+    if (L < 0 || T < 0 || Rr < 0 || Bb < 0) return null;
+    const inst = instances0.map(s0 => ({ ...s0, x: s0.x - L, y: s0.y - T }));
+    const w = base.w + L + Rr, h = base.h + T + Bb;
+    const room = { l: L === P0, t: T === P0, r: Rr === P0, b: Bb === P0 };
+    if (w < 24 || h < 12) return null;
     const K = inst.length, n = w * h;
     const Ps = inst.map(s => patch(s.img.d, s.img.W, s.x, s.y, w, h));
     // Median gradient per channel: the overlay's own gradient field (backgrounds differ, so their gradients cancel).
@@ -145,19 +148,57 @@ var ClarityWatermark53 = (() => {
     let x0 = w, y0 = h, x1 = 0, y1 = 0, cnt = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (strict[y * w + x] > 0.035) { cnt++; if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
     if (cnt < 60) return null;
+    const touches = (x0 <= 1 && room.l) || (y0 <= 1 && room.t) || (x1 >= w - 2 && room.r) || (y1 >= h - 2 && room.b);
     x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(w - 1, x1 + 4); y1 = Math.min(h - 1, y1 + 4);
     const tw = x1 - x0 + 1, th = y1 - y0 + 1, tn = tw * th;
     const tGX = new Float32Array(tn * 3), tGY = new Float32Array(tn * 3), tmed = new Float32Array(tn), M = new Uint8Array(tn);
     for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) { const s0 = (y + y0) * w + x + x0, t0 = y * tw + x; tmed[t0] = strict[s0]; for (let c = 0; c < 3; c++) { tGX[t0 * 3 + c] = GX[s0 * 3 + c]; tGY[t0 * 3 + c] = GY[s0 * 3 + c]; } }
-    // Mask: overlay gradient support dilated by 2 px (stroke interiors between its edges).
-    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (tmed[y * tw + x] > 0.035) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X > 0 && Y > 0 && X < tw - 1 && Y < th - 1) M[Y * tw + X] = 1; }
+    // Mask: overlay edges, closed (dilate 3, erode 2) so stroke interiors are included, enclosed counters filled,
+    // then grown 2 px to cover the anti-aliased halo outside the strokes.
+    const E = new Uint8Array(tn); for (let q = 0; q < tn; q++) E[q] = tmed[q] > 0.035 ? 1 : 0;
+    const dil = (A, r) => { const o = new Uint8Array(tn); for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (A[y * tw + x]) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < tw && Y < th) o[Y * tw + X] = 1; } return o; };
+    const ero = (A, r) => { const o = new Uint8Array(tn); for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) { let all = 1; for (let j = -r; j <= r && all; j++) for (let i = -r; i <= r; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= tw || Y >= th || !A[Y * tw + X]) { all = 0; break; } } o[y * tw + x] = all; } return o; };
+    let C = ero(dil(E, 3), 2);
+    const seen = new Uint8Array(tn), stack = [];
+    for (let x = 0; x < tw; x++) for (const y of [0, th - 1]) if (!C[y * tw + x]) { seen[y * tw + x] = 1; stack.push(y * tw + x); }
+    for (let y = 0; y < th; y++) for (const x of [0, tw - 1]) if (!C[y * tw + x] && !seen[y * tw + x]) { seen[y * tw + x] = 1; stack.push(y * tw + x); }
+    while (stack.length) { const q = stack.pop(), x = q % tw, y = (q / tw) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= tw || Y >= th) continue; const r = Y * tw + X; if (!seen[r] && !C[r]) { seen[r] = 1; stack.push(r); } } }
+    for (let q = 0; q < tn; q++) if (!C[q] && !seen[q]) C[q] = 1;
+    // Keep only the overlay body: drop isolated components smaller than 4% of the mask (coincident art edges).
+    { const lab = new Int32Array(tn).fill(-1), sizes = []; for (let q0 = 0; q0 < tn; q0++) { if (!C[q0] || lab[q0] >= 0) continue; const id = sizes.length; let n0 = 0; const st = [q0]; lab[q0] = id; while (st.length) { const q = st.pop(); n0++; const x = q % tw, y = (q / tw) | 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= tw || Y >= th) continue; const r = Y * tw + X; if (C[r] && lab[r] < 0) { lab[r] = id; st.push(r); } } } sizes.push(n0); }
+      const total = sizes.reduce((a, b) => a + b, 0), keep = sizes.map(v => v >= Math.max(60, total * 0.04));
+      for (let q = 0; q < tn; q++) if (C[q] && !keep[lab[q]]) C[q] = 0; }
+    C = dil(C, 2);
+    for (let q = 0; q < tn; q++) M[q] = C[q];
+    // Tighten the frame to the kept mask.
+    { let a0 = tw, b0 = th, a1 = -1, b1 = -1; for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (M[y * tw + x]) { if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; }
+      if (a1 < 0) return null;
+      a0 = Math.max(0, a0 - 2); b0 = Math.max(0, b0 - 2); a1 = Math.min(tw - 1, a1 + 2); b1 = Math.min(th - 1, b1 + 2);
+      if (a0 > 0 || b0 > 0 || a1 < tw - 1 || b1 < th - 1) {
+        const nw = a1 - a0 + 1, nh = b1 - b0 + 1, nM = new Uint8Array(nw * nh), nMed = new Float32Array(nw * nh);
+        for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) { nM[y * nw + x] = M[(y + b0) * tw + x + a0]; nMed[y * nw + x] = tmed[(y + b0) * tw + x + a0]; }
+        return finishTemplate(inst, x0 + a0, y0 + b0, nw, nh, nM, nMed, K, touches);
+      } }
+    return finishTemplate(inst, x0, y0, tw, th, M, tmed, K, touches);
+  }
+  function finishTemplate(inst, x0, y0, tw, th, M, tmed, K, touches) {
     // Template keypoints from the first instance (inside the new frame).
     const f0 = inst[0].img.f, ox = inst[0].x + x0, oy = inst[0].y + y0, kps = [];
     for (let k = 0; k < f0.n; k++) { const x = f0.xs[k] - ox, y = f0.ys[k] - oy; if (x >= 0 && y >= 0 && x < tw && y < th && M[y * tw + x]) kps.push(k); }
     if (kps.length < 8) return null;
     const tf = { n: kps.length, xs: new Int32Array(kps.length), ys: new Int32Array(kps.length), desc: new Uint32Array(kps.length * 8) };
     kps.forEach((k, t) => { tf.xs[t] = f0.xs[k] - ox; tf.ys[t] = f0.ys[k] - oy; for (let wd = 0; wd < 8; wd++) tf.desc[t * 8 + wd] = f0.desc[k * 8 + wd]; });
-    return { v: 4, w: tw, h: th, M, med: tmed, tf, K, at: { x: inst[0].x + x0, y: inst[0].y + y0 }, made: Date.now() };
+    return { v: 4, w: tw, h: th, M, med: tmed, tf, K, touches, at: { x: inst[0].x + x0, y: inst[0].y + y0 }, made: Date.now() };
+  }
+  function learn(instances0) {
+    // Grow the frame until the overlay support no longer touches it; reject an overlay that cannot be covered whole.
+    const b = instances0[0];
+    for (const P0 of [48, Math.round(Math.max(96, b.w * 0.7)), Math.round(Math.max(160, b.w * 1.2))]) {
+      const t = learnFrame(instances0, P0);
+      if (!t) return null;
+      if (!t.touches) return t;
+    }
+    return null;
   }
   function locate(t, img) {
     // Matches template keypoints to the image; refines the translation by gradient correlation.
@@ -205,24 +246,36 @@ var ClarityWatermark53 = (() => {
     const g = canvas.getContext('2d', { willReadFrequently: true });
     const d = g.getImageData(0, 0, W, H).data;
     const img = { id: ++idSeq, W, H, d, f: features(d, W, H) }, hits = [];
-    const add = (t, x, y, how) => { if (x < 0 || y < 0 || x + t.w > W || y + t.h > H) return; if (hits.some(h => Math.abs(h.x - x) < t.w / 2 && Math.abs(h.y - y) < t.h / 2)) return; hits.push({ x, y, w: t.w, h: t.h, mask: maskOf(t, 1), mw: t.w, mh: t.h, kind: 'overlay', how }); };
+    const add = (t, x, y, how) => { if (x < 0 || y < 0 || x + t.w > W || y + t.h > H) return; if (hits.some(h => Math.abs(h.x - x) < t.w / 2 && Math.abs(h.y - y) < t.h / 2)) return; hits.push({ x, y, w: t.w, h: t.h, mask: maskOf(t, 0), mw: t.w, mh: t.h, kind: 'overlay', how }); };
     for (const t of state.templates) for (const hit of locate(t, img)) add(t, hit.x, hit.y, 'template');
     if (!hits.length && opts.learn !== false) {
-      const groups = [];
-      for (const old of state.images) for (const p of findPairs(img, old)) groups.push({ old, ...p });
-      outer: for (let a = 0; a < groups.length && state.templates.length < 4; a++) for (let b = a + 1; b < groups.length; b++) {
-        const A = groups[a], B = groups[b];
-        if (A.old === B.old) continue;
-        const ox = Math.max(A.x, B.x), oy = Math.max(A.y, B.y), ow = Math.min(A.x + A.w, B.x + B.w) - ox, oh = Math.min(A.y + A.h, B.y + B.h) - oy;
-        if (ow < 24 || oh < 12 || ow * oh < 0.5 * Math.min(A.w * A.h, B.w * B.h)) continue;
-        const inst = [{ img, x: ox, y: oy, w: ow, h: oh }, { img: A.old, x: ox + A.dx, y: oy + A.dy, w: ow, h: oh }, { img: B.old, x: ox + B.dx, y: oy + B.dy, w: ow, h: oh }];
-        if (inst.some(s0 => s0.x < 0 || s0.y < 0 || s0.x + ow > s0.img.W || s0.y + oh > s0.img.H)) continue;
-        const t = learn(inst);
-        if (!t) continue;
-        state.templates.push(t); state.learned++;
-        if (opts.onLearn) try { opts.onLearn(pack(t)); } catch {}
-        add(t, t.at.x, t.at.y, 'learned');
-        break outer;
+      // Pairwise links are remembered; a template needs three images joined by links (A-B and B-C is enough).
+      const ov = (a, b) => { const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y), w = Math.min(a.x + a.w, b.x + b.w) - x, h = Math.min(a.y + a.h, b.y + b.h) - y; return w > 0 && h > 0 ? (w * h) / Math.min(a.w * a.h, b.w * b.h) : 0; };
+      const alive = im => state.images.includes(im) || im === img;
+      state.links = (state.links || []).filter(l => alive(l.a.img) && alive(l.b.img));
+      const fresh = [];
+      for (const old of state.images) for (const p of findPairs(img, old)) fresh.push({ a: { img, x: p.x, y: p.y, w: p.w, h: p.h }, b: { img: old, x: p.x + p.dx, y: p.y + p.dy, w: p.w, h: p.h } });
+      let made = null;
+      search: for (const f of fresh) {
+        // third instance via another fresh link (current matched two images) or via a stored link touching f.b
+        const cands = [];
+        for (const g of fresh) if (g !== f && g.b.img !== f.b.img && ov(g.a, f.a) > 0.5) cands.push({ z: g.b, shift: { x: g.b.x - g.a.x, y: g.b.y - g.a.y }, from: 'a' });
+        for (const l of state.links) for (const [u, v] of [[l.a, l.b], [l.b, l.a]]) if (u.img === f.b.img && v.img !== img && v.img !== f.b.img && ov(u, f.b) > 0.5) cands.push({ z: v, shift: { x: v.x - u.x, y: v.y - u.y }, from: 'b' });
+        for (const c of cands) {
+          const w = f.a.w, h = f.a.h;
+          const zx = (c.from === 'a' ? f.a.x : f.b.x) + c.shift.x, zy = (c.from === 'a' ? f.a.y : f.b.y) + c.shift.y;
+          const inst = [{ img, x: f.a.x, y: f.a.y, w, h }, { img: f.b.img, x: f.b.x, y: f.b.y, w, h }, { img: c.z.img, x: zx, y: zy, w, h }];
+          if (inst.some(s0 => s0.x < 0 || s0.y < 0 || s0.x + w > s0.img.W || s0.y + h > s0.img.H)) continue;
+          const t = learn(inst);
+          if (t) { made = t; break search; }
+        }
+      }
+      state.links.push(...fresh);
+      while (state.links.length > 24) state.links.shift();
+      if (made && state.templates.length < 4) {
+        state.templates.push(made); state.learned++;
+        if (opts.onLearn) try { opts.onLearn(pack(made)); } catch {}
+        add(made, made.at.x, made.at.y, 'learned');
       }
     }
     if (opts.learn !== false) { state.images.push(img); while (state.images.length > 5) state.images.shift(); }
@@ -231,6 +284,6 @@ var ClarityWatermark53 = (() => {
     return hits;
   }
   function load(list) { for (const o of list || []) try { if (o && o.v === 4 && state.templates.length < 4) state.templates.push(unpack(o)); } catch {} }
-  return { detect, load, state, _internal: { features, findPairs, learn, locate, vote, pack, unpack } };
+  return { detect, load, state, _internal: { features, findPairs, learn, learnFrame, locate, vote, pack, unpack } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ClarityWatermark53;

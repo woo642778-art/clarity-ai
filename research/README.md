@@ -13,3 +13,5 @@ Removal methods tried before MI-GAN (not shipped): matte inversion I = (1-a)B + 
 instances), gradient-domain subtraction with Poisson re-integration (PSNR +3.6 to +5 dB but a visible
 ghost of the text fill remained). MI-GAN on the strict mask with 1.5x context: text fully removed,
 PSNR in the box 17.96 -> 19.62 dB on the test page (CPU 512x512 inference about 0.5 s on the build host).
+
+5.3.1: masks closed and grown, frame growth, chained-pair learning, MI-GAN hole pre-fill (black hole pixels caused a dark outline).
