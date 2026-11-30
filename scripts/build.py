@@ -19,7 +19,7 @@ LOCK = json.loads((ROOT / "build-lock.json").read_text(encoding="utf-8"))
 LIMIT = 100 * 1024 * 1024
 # Lite build for Orion iOS: omits LaMa, Real-ESRGAN and the YOLO detector. MI-GAN (watermark inpainting),
 # GPU CNN, Anime4K, AnimeVideo v3, adaptive LUT colour and exemplar restoration remain.
-LITE_EXCLUDE = {"models/lama.onnx", "models/esr.onnx", "models/detector.onnx"}
+LITE_EXCLUDE = {"models/lama.onnx", "models/esr.onnx", "models/detector.onnx", "models/color-classifier.onnx", "models/color-identity.onnx", "models/color-luts.bin"}
 
 def sha(b):
     return hashlib.sha256(b).hexdigest()
