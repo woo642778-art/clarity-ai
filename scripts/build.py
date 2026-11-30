@@ -17,9 +17,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / "build-lock.json").read_text(encoding="utf-8"))
 LIMIT = 100 * 1024 * 1024
-# Lite build for Orion iOS: omits the large optional ONNX models (neural inpainting, Real-ESRGAN, YOLO detector).
+# Lite build for Orion iOS: omits LaMa, Real-ESRGAN and the YOLO detector. MI-GAN (watermark inpainting),
 # GPU CNN, Anime4K, AnimeVideo v3, adaptive LUT colour and exemplar restoration remain.
-LITE_EXCLUDE = {"models/lama.onnx", "models/migan.onnx", "models/esr.onnx", "models/detector.onnx"}
+LITE_EXCLUDE = {"models/lama.onnx", "models/esr.onnx", "models/detector.onnx"}
 
 def sha(b):
     return hashlib.sha256(b).hexdigest()

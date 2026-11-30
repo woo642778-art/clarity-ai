@@ -1,19 +1,15 @@
-# Research: repeated semi-transparent overlay removal (not shipped)
+# Research notes: repeated semi-transparent overlay removal
 
-`watermark-530.js` discovers an overlay stamped at varying positions across the images of one page
-(Harris keypoints on medium-contrast corners, BRIEF descriptors, translation voting, context check that
-the surrounding artwork differs) and removes it in the gradient domain (median overlay gradient over
-three or more instances, Poisson re-integration, flat-area fill).
+Shipped in 5.3.0 as `extension/watermark-530.js` (detection) + MI-GAN inpainting (Neural29 'lama' plans).
 
-Synthetic evaluation (`node research/watermark-test.js`, Playwright Chromium; 6 pages, overlay on 4,
-one page with repeated artwork):
+Detection: Harris keypoints restricted to medium local contrast (semi-transparent overlays), BRIEF
+descriptors, translation voting between images of one page, rejection when the surrounding artwork also
+matches (repeated art), template from three instances; mask = edges present in every instance, dilated 1 px.
 
-| | result |
-| --- | --- |
-| Template learned | on the 3rd overlaid page |
-| False removals on clean / repeated-art pages | 0 / 0 |
-| PSNR inside the overlay box | 16.72 → 21.68 dB, 18.04 → 22.57 dB |
-| Visual | outline removed, text fill remains as a faint ghost, small colour specks near the box |
+Synthetic evaluation (6 pages, overlay on 4, one clean page, one page with repeated artwork):
+template learned on the 3rd overlaid page, later instances found by template, 0 false detections.
 
-Not shipped because it can leave artefacts on artwork. Likely next steps: inpaint the detected mask with
-MI-GAN (full package) and accumulate more instances (K ≥ 6) before estimating the overlay.
+Removal methods tried before MI-GAN (not shipped): matte inversion I = (1-a)B + c (unstable with 3
+instances), gradient-domain subtraction with Poisson re-integration (PSNR +3.6 to +5 dB but a visible
+ghost of the text fill remained). MI-GAN on the strict mask with 1.5x context: text fully removed,
+PSNR in the box 17.96 -> 19.62 dB on the test page (CPU 512x512 inference about 0.5 s on the build host).
