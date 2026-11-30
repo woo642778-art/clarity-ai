@@ -7,7 +7,8 @@ Use
 2. Open the Clarity panel. The status at the top says whether the page is being enhanced.
 3. Quality: 빠르게 (fastest), 기본 (default, 4K while you scroll), 정밀 (most detail, slower).
 4. Watermark: tap 영역 선택, close the panel, drag a box around the watermark, then tap 지우기. 되돌리기 undoes the last removal.
-5. If something does not work, open 문제 해결 and include the diagnostic text when reporting it.
+5. If the site moves to a new address, just open the new address. Clarity recognises it as the same site and continues the chapter you were reading.
+6. If something does not work, open 문제 해결 and include the diagnostic text when reporting it.
 
 All processing happens on the device. Images are not uploaded anywhere.
 
