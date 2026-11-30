@@ -6,7 +6,8 @@
    post()     -> after upscaling: line recovery, text recovery, colour regions, local tone mapping (HDR/shadows),
                  Custom LUT Studio adjustments and .cube LUT, final dither
    Every stage is a no-op when WebGL2 is unavailable; the caller keeps the unfiltered pixels. */
-var ClarityEnhance52 = (() => {
+/* 5.7.1: a second injection (background self-repair) keeps the running instance and its GPU context. */
+var ClarityEnhance52 = globalThis.ClarityEnhance52 || (() => {
   'use strict';
   const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
   const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;

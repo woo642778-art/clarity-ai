@@ -1,13 +1,13 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.7.0';
+const BUILD='5.8.0';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
 const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,...ALWAYS};
 const MODES={'uhd-live':'가장 빠르게 4K로 표시합니다. 빠르게 넘겨 볼 때 좋습니다.',uhd:'스크롤을 따라가며 4K로 표시합니다. 대부분의 경우 이 설정이 좋습니다.','uhd-detail':'선과 글자를 가장 정밀하게 복원합니다. 처리가 조금 느립니다.'};
-// Modes removed from the panel in 5.7.0 map to the nearest remaining one.
+// Modes removed from the panel in 5.8.0 map to the nearest remaining one.
 const LEGACY={fast:'uhd-live',ai:'uhd',strong:'uhd'};
-let settings={...defaults},tab,busy=false,noteUntil=0,connected=false;
+let settings={...defaults},tab,busy=false,noteUntil=0,connected=false,healTried=false;
 
 function storageCall(method,arg){return new Promise((resolve,reject)=>{const api=globalThis.browser||globalThis.chrome,t=setTimeout(()=>reject(Error('설정 응답 없음')),3000);const done=v=>{clearTimeout(t);const e=api.runtime?.lastError;e?reject(Error(e.message)):resolve(v);};try{const r=globalThis.browser?api.storage.local[method](arg):api.storage.local[method](arg,done);if(r?.then)r.then(done,e=>{clearTimeout(t);reject(e);});else if(r!==undefined)done(r);}catch(e){clearTimeout(t);reject(e);}});}
 function note(text){noteUntil=Date.now()+5000;$('message').textContent=text;}
@@ -70,9 +70,11 @@ async function status(){
   $('srStatus').textContent=settings.upscale?details(d):'화질 개선 꺼짐';
   $('captureStatus505').textContent=capture(d);
   if(Date.now()>noteUntil)$('message').textContent=d.hidden||d.links||d.popups?'광고·팝업 '+((d.hidden||0)+(d.links||0)+(d.popups||0))+'건 차단 · 모든 처리는 기기 안에서':'모든 처리는 기기 안에서 이루어집니다';
-  $('diag').textContent=`${d.build} | 원본 ${d.pixels||0} | 화면 ${d.captureCount||0} | 표시 ${d.tileVisible||0} | 403 ${d.blocked||0} | ${d.backend||'대기'}${d.anime4kGPU?' | GPU 대체 경로':''} | 입력 ${d.lastInput50||'-'} | 출력 ${d.lastOutput50||'-'} | 배율 ${d.lastScale50||'-'} | 대기 ${d.neuralQueued||0} | 재시도 ${d.neuralRetries||0} | 확대 ${d.scaled||0} | 캐시 ${d.neuralCacheHits||0} | 직접 표시 ${d.directVisible501||0} | 광고 ${d.hidden||0}/${d.links||0}/${d.popups||0}${d.lamaStatus?' | 복원: '+d.lamaStatus:''}${d.esrStatus?' | '+d.esrStatus:''}${d.captureState?' | '+d.captureState:''}${d.manualSource451?' | 수동 원본: '+d.manualSource451:''}${d.error?' | '+d.error:''}`;
+  $('diag').textContent=`${d.build} | 원본 ${d.pixels||0} | 화면 ${d.captureCount||0} | 표시 ${d.tileVisible||0} | 403 ${d.blocked||0} | ${d.backend||'대기'}${d.anime4kGPU?' | GPU 대체 경로':''} | 입력 ${d.lastInput50||'-'} | 출력 ${d.lastOutput50||'-'} | 배율 ${d.lastScale50||'-'} | 대기 ${d.neuralQueued||0} | 재시도 ${d.neuralRetries||0} | 확대 ${d.scaled||0} | 캐시 ${d.neuralCacheHits||0} | 직접 표시 ${d.directVisible501||0} | 광고 ${d.hidden||0}/${d.links||0}/${d.popups||0}${d.lamaStatus?' | 복원: '+d.lamaStatus:''}${d.esrStatus?' | '+d.esrStatus:''}${d.captureState?' | '+d.captureState:''}${d.manualSource451?' | 수동 원본: '+d.manualSource451:''}${d.harmful570?' | 유해 광고 사이트: '+d.harmful570:''}${d.healed571?' | '+d.healed571:''}${d.error?' | '+d.error:''}`;
  }catch(e){
   connected=false;
+  /* 5.7.1: the page has no Clarity script (site opened after iOS discarded the extension, or permission granted late): inject once before asking for a reload. */
+  if(!healTried&&tab&&/^https?:/.test(tab.url||'')&&!/이전 버전/.test(e.message)){healTried=true;$('statusDot').className='';$('statusLabel').textContent='연결하는 중';$('shortState').textContent='이 페이지에 Clarity를 다시 연결하고 있습니다.';try{await ClarityAPI.inject(tab.id);setTimeout(()=>{busy=false;status();},700);return;}catch(x){$('diag').textContent='자동 연결 실패: '+(x?.message||x);}}
   $('statusDot').className='warn';$('statusLabel').textContent='이 페이지에 아직 적용되지 않음';
   $('shortState').textContent=/이전 버전/.test(e.message)?'이전 Clarity가 실행 중입니다. 이전 버전을 지우고 페이지를 새로고침하세요.':'페이지를 새로고침하면 적용됩니다.';
   $('reloadMain').hidden=!tab||!/^https?:/.test(tab.url||'');

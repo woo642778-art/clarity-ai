@@ -10,6 +10,8 @@ Use
 5. If the site moves to a new address, just open the new address. Clarity recognises it as the same site and continues the chapter you were reading.
 6. If something does not work, open 문제 해결 and include the diagnostic text when reporting it.
 
+Ad, popup and redirect blocking works on every site; sites that show harmful-ad behaviour get the strict popup and redirect guard automatically. Allow Clarity on all websites in Orion's extension settings.
+
 All processing happens on the device. Images are not uploaded anywhere.
 
 The change history is in docs/CHANGELOG.md of the source repository.
