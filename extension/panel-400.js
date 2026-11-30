@@ -1,9 +1,115 @@
-(()=>{'use strict';const dummy513=new Map(),$=id=>document.getElementById(id)||dummy513.get(id)||(dummy513.set(id,document.createElement(id==='colorAmount'?'input':'div')),dummy513.get(id)),defaults={enabled:true,upscale:true,restore:false,mode:'uhd',colorGrade:false,colorStrength:'natural',colorAmount:100,instant513:true,displayFallback:false,adblock:true,popupGuard:true,webtoonGuard:true,strictAll:false};let settings={...defaults},tab,refreshBusy=false,actionNoteUntil=0;const BUILD='5.4.0';
-function storageCall(method,arg){return new Promise((resolve,reject)=>{const api=globalThis.browser||globalThis.chrome,t=setTimeout(()=>reject(Error('설정 응답 없음')),3000);const done=v=>{clearTimeout(t);const e=api.runtime?.lastError;e?reject(Error(e.message)):resolve(v);};try{const r=globalThis.browser?api.storage.local[method](arg):api.storage.local[method](arg,done);if(r?.then)r.then(done,e=>{clearTimeout(t);reject(e)});else if(r!==undefined)done(r);}catch(e){clearTimeout(t);reject(e);}});}
-function render(){for(const k of ['enabled','upscale','restore','adblock','colorGrade','instant513'])$(k).checked=!!settings[k];document.querySelectorAll('[name=mode]').forEach(r=>{r.checked=r.value===settings.mode;r.disabled=!settings.upscale||!settings.enabled});$('upscale').disabled=$('restore').disabled=$('colorGrade').disabled=!settings.enabled;$('recheckSR').disabled=!settings.enabled||!settings.upscale;$('selectRegion').disabled=$('undoRepair').disabled=!settings.enabled;$('compareColor').disabled=!settings.enabled;document.querySelectorAll('[name=colorStrength]').forEach(r=>{r.checked=r.value===settings.colorStrength;r.disabled=!settings.enabled||!settings.colorGrade;});$('colorAmount').value=Number.isFinite(+settings.colorAmount)?Math.max(0,Math.min(100,+settings.colorAmount)):100;$('amountValue').textContent=$('colorAmount').value+'%';$('colorAmount').disabled=$('compareColor').disabled=!settings.enabled||!settings.colorGrade;}
-function actionNote(text){actionNoteUntil=Date.now()+5000;$('message').textContent=text;}
-async function save(){try{await ClarityAPI.set({settings});}catch(e){$('message').textContent='설정 저장 실패: '+e.message;}}
-async function handshake(){const nonce=Math.random().toString(36).slice(2),d=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-diag',nonce},2500);if(d?.build!==BUILD||d.nonce!==nonce)throw Error('새 엔진 미연결');return d;}
-async function status(){if(!tab||refreshBusy)return;refreshBusy=true;try{const d=await handshake();$('statusDot').classList.add('live');$('statusLabel').textContent=settings.enabled?'실행 중':'화질 개선 꺼짐';$('colorStatus').textContent=!settings.enabled||!settings.colorGrade?'원래 색감 유지':(d.colorState||'장면 분석 대기')+(d.colorScene?' · '+d.colorScene:'')+(d.colorSource?' ('+d.colorSource+')':'')+(d.colorLUTApplied?' · LUT 적용 '+d.colorLUTApplied+'회':'')+(d.colorModelError?' · '+d.colorModelError:'');$('repairState').textContent=d.manualRepair40||'손상 영역 선택 후 복원';$('done').textContent=(d.done||0)+(d.captureCount||0);$('srCount').textContent=!settings.upscale?'꺼짐':d.srVisible504?'실제 확대 표시 '+d.srVisible504+'개':'확대 표시 미확인';const progress=/ONNX 타일 (\d+)\/(\d+)/.exec(d.esrStatus||'');$('srProgress').hidden=!progress;$('srProgressBar').style.width=progress?Math.min(100,+progress[1]/+progress[2]*100)+'%':'0%';$('srStatus').textContent=!settings.upscale?'업스케일 꺼짐':(d.srEntries504||[]).filter(e=>e.scaled).map(e=>`${e.route} · ${e.input.join('×')} → ${e.output.join('×')} · ${e.backend||'처리'}`).slice(0,2).join(' / ')||('확대 결과 미표시 · '+(d.captureState||d.error||d.esrStatus||'처리 대기'))+(settings.upscale&&d.enhance520?'\n자동 분석: '+d.enhance520:'')+(settings.upscale&&d.fastShown513?'\n즉시 표시: '+d.fastShown513+'장 · '+(d.fastSize513||'')+' · '+(d.fastMs513||0)+'ms'+(d.fastTimeout513?' · 대기 초과 '+d.fastTimeout513:''):'')+(settings.upscale&&d.fastError513?' · 즉시 표시 오류: '+d.fastError513:'')+(settings.restore&&d.wm530?'\n워터마크: '+d.wm530:'')+(settings.upscale&&d.failed?'\n처리 실패 '+d.failed+' · 자동 재시도 '+(d.retries513||0)+(d.lastFail513?' · 마지막 사유: '+d.lastFail513:''):'');$('captureStatus505').textContent='화면 기반 처리 '+(d.captureAllowed505?'허용':'미허용')+' · 요청 '+(d.captureAttempts||0)+' / 수신 '+(d.captureReplies||0)+' · '+(d.captureState||'대기')+(d.captureStage506?' · 단계 '+d.captureStage506:'')+(d.captureFailedStage506?' · 실패 단계 '+d.captureFailedStage506:'')+(d.captureRaw507?' · 실제 캡처 수신 '+d.captureRaw507+'회':'')+(d.captureCalibration507?' · 기준점 보정 '+d.captureCalibration507+'회':'')+(d.captureMap?.method?' · 좌표 방식 '+d.captureMap.method:'')+(d.captureAPI506?' · '+d.captureAPI506:'')+(d.blocked?' · 원본 HTTP 403 '+d.blocked+'건':'')+(d.frameState512?' · 프레임 원본: '+d.frameState512+(d.frameOriginals512?' ('+d.frameOriginals512+'건 · '+(d.frameVia512||'')+')':''):'')+(d.sourceRoute512?' · 원본 경로: '+d.sourceRoute512:'')+(d.fetchErrors?.length?' · 원본 오류: '+d.fetchErrors.join(' | ').slice(0,200):'');$('restored').textContent=(d.restored||0)+(d.captureRestored||0);$('hidden').textContent=d.hidden||0;const route=(d.pixels||d.nativeTiles)?'원본 처리':d.captureCount?'화면 처리':d.blocked?'원본 접근 제한':'대기 중';$('shortState').textContent=route+' · '+(d.backend||'자동');if(!actionNoteUntil||Date.now()>actionNoteUntil)$('message').textContent=d.blocked?'원본 접근 제한 · 화면 경로 사용 가능':'기기 내 처리 · 원본 유지';$('diag').textContent=`${d.build} | 원본 ${d.pixels||0} | 화면 ${d.captureCount||0} | 표시 ${d.tileVisible||0} | 복원 보류 ${d.restoreSkipped||0} | 403 ${d.blocked||0} | ${d.captureState||'대기'} | ${d.backend||'대기'}${d.anime4kGPU?' | GPU 대체 경로 사용':''}${d.lamaStatus?' | 복원: '+d.lamaStatus:''}${d.esrStatus?' | ESR: '+d.esrStatus:''} | 입력 ${d.lastInput50||'-'} | 출력 ${d.lastOutput50||'-'} | 배율 ${d.lastScale50||'-'} | 대기 ${d.neuralQueued||0} | 재시도 ${d.neuralRetries||0} | 원본 시간 제한 ${d.sourceDeadline||0} | 복원 적용 ${d.lamaApplied||0} | 복원 실패 ${d.lamaFailed||0} | 직접 표시 ${d.directVisible501||0} | 직접 폴백 ${d.directFallback501||0} | 확대 ${d.scaled||0} | ESR 적용 ${d.esrApplied||0} | 탐지 ${d.detectorRuns||0}/${d.detectorHits||0} | 캐시 ${d.neuralCacheHits||0}${d.detectorStatus?' | '+d.detectorStatus:''} | 보류 ${d.neuralDeferred||0}${d.neuralState?' | '+d.neuralState:''}${d.manualRepair40?' | 직접 복원: '+d.manualRepair40:''}${d.manualSource451?' | 수동 원본: '+d.manualSource451:''}${d.error?' | '+d.error:''}`;}catch(e){$('statusDot').classList.remove('live');$('statusLabel').textContent='연결 확인 필요';$('shortState').textContent='진단에서 새로고침';$('diag').textContent=e.message;for(const k of ['done','restored','hidden'])$(k).textContent='—';}finally{refreshBusy=false;}}
-async function consentInit(){if(!tab?.url)return;const u=new URL(tab.url),el=$('captureConsent'),prefs=await storageCall('get',['captureSites']);const reader=/(?:^|\.)(?:blacktoon|newtoki|manatoki|booktoki|toonkor|webtoon|webtoons|toontoki|toonily|mangadex|mangatoon|mangakakalot|manganato|mangafire|mangareader)[a-z0-9-]*\./i.test(u.hostname)||/\/(?:webtoon|webtoons|manga|manhwa|comic|comics)(?:\/|$)/i.test(u.pathname);el.checked=reader?prefs?.captureSites?.[u.origin]!==false:prefs?.captureSites?.[u.origin]===true;el.disabled=!/^https?:$/.test(u.protocol);el.onchange=async()=>{el.disabled=true;try{const cur=await storageCall('get',['captureSites']);await storageCall('set',{captureSites:{...cur?.captureSites,[u.origin]:el.checked}});await ClarityAPI.tabMessage(tab.id,{type:'clarity40-consent'},5000);}catch(e){$('diag').textContent=e.message;}finally{el.disabled=false;}};}
-(async()=>{try{settings={...defaults,...(await ClarityAPI.get())?.settings};if(!['ai','strong','fast','uhd','uhd-detail','uhd-live'].includes(settings.mode))settings.mode='uhd';}catch{}render();for(const k of ['enabled','upscale','restore','adblock','colorGrade','instant513'])$(k).onchange=()=>{settings[k]=$(k).checked;if(k==='adblock'){settings.popupGuard=settings.webtoonGuard=settings.adblock;settings.strictAll=false;}render();save();};document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{settings.mode=r.value;save();});document.querySelectorAll('[name=colorStrength]').forEach(r=>r.onchange=()=>{settings.colorStrength=r.value;save();});$('colorAmount').oninput=()=>{$('amountValue').textContent=$('colorAmount').value+'%';};$('colorAmount').onchange=()=>{settings.colorAmount=+$('colorAmount').value;save();};$('compareColor').onclick=async()=>{try{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity43-compare'});if(!r?.ok)throw Error(r?.error||'비교 실패');window.close();}catch(e){$('message').textContent=e.message;}};$('retry').onclick=async()=>{try{await handshake();await ClarityAPI.tabMessage(tab.id,{type:'clarity40-retry'});await status();}catch(e){try{await ClarityAPI.inject(tab.id);await status();}catch(e){$('diag').textContent=e.message;}}};$('selectRegion').onclick=async()=>{try{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-select-region'},2500);if(!r?.ok)throw Error(r?.error||'선택 실패');actionNote('페이지에서 영역을 선택하고 복원을 누르세요.');window.close();}catch(e){$('message').textContent=e.message;}};$('undoRepair').onclick=async()=>{try{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity43-undo-manual'},2500);if(!r?.ok)throw Error(r?.error||'되돌리기 실패');actionNote('직접 복원 취소 또는 되돌리기 완료');await status();}catch(e){actionNote(e.message);}};$('captureRetry505').onclick=async()=>{try{if(!tab?.url)throw Error('현재 탭 확인 필요');const u=new URL(tab.url);if(!/^https?:$/.test(u.protocol))throw Error('웹페이지에서 실행하세요.');const cur=await storageCall('get',['captureSites']);await storageCall('set',{captureSites:{...cur?.captureSites,[u.origin]:true}});$('captureConsent').checked=true;const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-consent'},5000);if(!r?.allowed)throw Error('화면 처리 허용 확인 실패');const start=await ClarityAPI.tabMessage(tab.id,{type:'clarity506-foreground'},5000);if(!start?.ok)throw Error(start?.error||'화면 실행 버튼 생성 실패');actionNote('팝업을 닫고 웹페이지의 현재 화면 AI 확대 시작 버튼을 누르세요.');window.close();}catch(e){actionNote(e.message);}};$('recheckSR').onclick=async()=>{try{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity501-recheck-sr'},5000);if(!r?.ok)throw Error(r?.error||'재처리 실패');actionNote(r.count?'확대 재요청 '+r.count+'개':'현재 화면에서 처리할 이미지 없음');await status();}catch(e){actionNote(e.message);}};$('recheck').onclick=async()=>{try{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-recheck-visible'},10000);if(!r?.ok)throw Error(r?.error||'재검사 실패');actionNote(r.count?'재검사 요청 '+r.count+'개':'처리 가능한 화면 영역 없음');}catch(e){$('message').textContent=e.message;}};$('modelTest').onclick=async()=>{const el=$('modelTest'),out=$('modelTestResult');el.disabled=true;out.textContent='실제 모델 추론 중';try{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity45-model-test'},75000);if(!r?.ok)throw Error(r?.error||'모델 테스트 실패');out.textContent=`${r.model} · ${r.backend} · 64×64 → ${r.w}×${r.h} / ${r.w4}×${r.h4} · ${r.ms}ms · LUT 정상`; }catch(e){out.textContent=e.message;}finally{el.disabled=false;}};$('reloadTab').onclick=async()=>{try{await ClarityAPI.reload(tab.id);}catch(e){$('diag').textContent=e.message;}};try{[tab]=await ClarityAPI.tabs();$('host').textContent=new URL(tab.url).hostname;await consentInit();}catch(e){$('diag').textContent=e.message;}await status();setInterval(status,1800);})();})();
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const BUILD='5.5.0';
+// Ad, popup and redirect protection is always on: it has no switch in the panel any more.
+const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
+const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,...ALWAYS};
+const MODES={'uhd-live':'가장 빠르게 4K로 표시합니다. 빠르게 넘겨 볼 때 좋습니다.',uhd:'스크롤을 따라가며 4K로 표시합니다. 대부분의 경우 이 설정이 좋습니다.','uhd-detail':'선과 글자를 가장 정밀하게 복원합니다. 처리가 조금 느립니다.'};
+// Modes removed from the panel in 5.5.0 map to the nearest remaining one.
+const LEGACY={fast:'uhd-live',ai:'uhd',strong:'uhd'};
+let settings={...defaults},tab,busy=false,noteUntil=0,connected=false;
+
+function storageCall(method,arg){return new Promise((resolve,reject)=>{const api=globalThis.browser||globalThis.chrome,t=setTimeout(()=>reject(Error('설정 응답 없음')),3000);const done=v=>{clearTimeout(t);const e=api.runtime?.lastError;e?reject(Error(e.message)):resolve(v);};try{const r=globalThis.browser?api.storage.local[method](arg):api.storage.local[method](arg,done);if(r?.then)r.then(done,e=>{clearTimeout(t);reject(e);});else if(r!==undefined)done(r);}catch(e){clearTimeout(t);reject(e);}});}
+function note(text){noteUntil=Date.now()+5000;$('message').textContent=text;}
+async function save(){try{await ClarityAPI.set({settings:{...settings,...ALWAYS}});}catch(e){note('설정 저장 실패: '+e.message);}}
+
+function render(){
+ const on=settings.enabled;
+ $('enabled').checked=on;$('upscale').checked=!!settings.upscale;$('instant513').checked=!!settings.instant513;
+ $('upscale').disabled=!on;
+ document.querySelectorAll('[name=mode]').forEach(r=>{r.checked=r.value===settings.mode;r.disabled=!on||!settings.upscale;});
+ $('modeHelp').textContent=settings.upscale?MODES[settings.mode]||'':'화질 개선이 꺼져 있습니다. 원본 그대로 표시합니다.';
+ $('recheckSR').disabled=!on||!settings.upscale;
+ $('selectRegion').disabled=$('undoRepair').disabled=!on||!connected;
+}
+
+async function handshake(){const nonce=Math.random().toString(36).slice(2),d=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-diag',nonce},2500);if(d?.build!==BUILD||d.nonce!==nonce)throw Error(d?.build?'이전 버전('+d.build+')이 실행 중':'새 엔진 미연결');return d;}
+
+function headline(d){
+ if(!settings.enabled)return ['off','꺼져 있음','오른쪽 위 스위치로 켤 수 있습니다.'];
+ const shown=d.srVisible504||0,done=(d.done||0)+(d.captureCount||0);
+ if(!settings.upscale)return ['live','화질 개선 꺼짐','광고 차단과 워터마크 지우기는 계속 동작합니다.'];
+ if(shown)return ['live','선명하게 보는 중','이 화면의 이미지 '+shown+'개를 4K로 표시하고 있습니다.'];
+ if(d.blocked&&!d.captureAllowed505)return ['warn','원본을 읽을 수 없음','문제 해결에서 화면 기반 처리를 켜 주세요.'];
+ if(done||d.neuralQueued)return ['live','처리 중','이미지를 선명하게 만드는 중입니다.'];
+ return ['live','준비됨','이미지가 보이면 자동으로 선명하게 표시합니다.'];
+}
+
+function details(d){
+ const lines=[];
+ const sr=(d.srEntries504||[]).filter(e=>e.scaled).slice(0,2).map(e=>`${e.route} · ${e.input.join('×')} → ${e.output.join('×')} · ${e.backend||'처리'}`);
+ if(sr.length)lines.push('최근 확대: '+sr.join(' / '));
+ if(d.enhance520)lines.push('자동 보정: '+d.enhance520);
+ if(d.fastShown513)lines.push('즉시 표시 '+d.fastShown513+'장 · '+(d.fastMs513||0)+'ms'+(d.fastTimeout513?' · 대기 초과 '+d.fastTimeout513:''));
+ if(d.fastError513)lines.push('즉시 표시 오류: '+d.fastError513);
+ if(d.failed)lines.push('처리 실패 '+d.failed+' · 자동 재시도 '+(d.retries513||0)+(d.lastFail513?' · '+d.lastFail513:''));
+ if(!lines.length)lines.push(d.esrStatus||d.captureState||'처리 대기');
+ return lines.join('\n');
+}
+
+function capture(d){
+ const p=['화면 기반 처리 '+(d.captureAllowed505?'허용':'꺼짐')];
+ if(d.captureAttempts)p.push('요청 '+d.captureAttempts+' / 수신 '+(d.captureReplies||0));
+ if(d.blocked)p.push('원본 거부(403) '+d.blocked+'건');
+ if(d.frameState512)p.push('프레임 원본: '+d.frameState512+(d.frameOriginals512?' ('+d.frameOriginals512+'건)':''));
+ if(d.sourceRoute512)p.push('원본 경로: '+d.sourceRoute512);
+ if(d.captureFailedStage506)p.push('실패 단계 '+d.captureFailedStage506);
+ if(d.fetchErrors?.length)p.push('원본 오류: '+d.fetchErrors.join(' | ').slice(0,160));
+ return p.join(' · ');
+}
+
+async function status(){
+ if(!tab||busy)return;busy=true;
+ try{
+  const d=await handshake();connected=true;
+  const [tone,label,sub]=headline(d);
+  $('statusDot').className=tone==='off'?'':tone;$('statusLabel').textContent=label;$('shortState').textContent=sub;$('reloadMain').hidden=true;
+  const progress=/ONNX 타일 (\d+)\/(\d+)/.exec(d.esrStatus||'');
+  $('srProgress').hidden=!progress||!settings.upscale;$('srProgressBar').style.width=progress?Math.min(100,+progress[1]/+progress[2]*100)+'%':'0%';
+  const repair=d.manualRepair40||'';$('repairState').textContent=repair;$('repairState').hidden=!repair;
+  $('srStatus').textContent=settings.upscale?details(d):'화질 개선 꺼짐';
+  $('captureStatus505').textContent=capture(d);
+  if(Date.now()>noteUntil)$('message').textContent=d.hidden||d.links||d.popups?'광고·팝업 '+((d.hidden||0)+(d.links||0)+(d.popups||0))+'건 차단 · 모든 처리는 기기 안에서':'모든 처리는 기기 안에서 이루어집니다';
+  $('diag').textContent=`${d.build} | 원본 ${d.pixels||0} | 화면 ${d.captureCount||0} | 표시 ${d.tileVisible||0} | 403 ${d.blocked||0} | ${d.backend||'대기'}${d.anime4kGPU?' | GPU 대체 경로':''} | 입력 ${d.lastInput50||'-'} | 출력 ${d.lastOutput50||'-'} | 배율 ${d.lastScale50||'-'} | 대기 ${d.neuralQueued||0} | 재시도 ${d.neuralRetries||0} | 확대 ${d.scaled||0} | 캐시 ${d.neuralCacheHits||0} | 직접 표시 ${d.directVisible501||0} | 광고 ${d.hidden||0}/${d.links||0}/${d.popups||0}${d.lamaStatus?' | 복원: '+d.lamaStatus:''}${d.esrStatus?' | '+d.esrStatus:''}${d.captureState?' | '+d.captureState:''}${d.manualSource451?' | 수동 원본: '+d.manualSource451:''}${d.error?' | '+d.error:''}`;
+ }catch(e){
+  connected=false;
+  $('statusDot').className='warn';$('statusLabel').textContent='이 페이지에 아직 적용되지 않음';
+  $('shortState').textContent=/이전 버전/.test(e.message)?'이전 Clarity가 실행 중입니다. 이전 버전을 지우고 페이지를 새로고침하세요.':'페이지를 새로고침하면 적용됩니다.';
+  $('reloadMain').hidden=!tab||!/^https?:/.test(tab.url||'');
+  $('diag').textContent=e.message;
+ }finally{busy=false;render();}
+}
+
+async function consentInit(){
+ if(!tab?.url)return;const u=new URL(tab.url),el=$('captureConsent'),prefs=await storageCall('get',['captureSites']);
+ const reader=/(?:^|\.)(?:blacktoon|newtoki|manatoki|booktoki|toonkor|webtoon|webtoons|toontoki|toonily|mangadex|mangatoon|mangakakalot|manganato|mangafire|mangareader)[a-z0-9-]*\./i.test(u.hostname)||/\/(?:webtoon|webtoons|manga|manhwa|comic|comics)(?:\/|$)/i.test(u.pathname);
+ el.checked=reader?prefs?.captureSites?.[u.origin]!==false:prefs?.captureSites?.[u.origin]===true;el.disabled=!/^https?:$/.test(u.protocol);
+ el.onchange=async()=>{el.disabled=true;try{const cur=await storageCall('get',['captureSites']);await storageCall('set',{captureSites:{...cur?.captureSites,[u.origin]:el.checked}});await ClarityAPI.tabMessage(tab.id,{type:'clarity40-consent'},5000);}catch(e){$('diag').textContent=e.message;}finally{el.disabled=false;}};
+}
+
+async function reload(){try{await ClarityAPI.reload(tab.id);window.close();}catch(e){$('diag').textContent=e.message;}}
+async function act(fn){try{await fn();}catch(e){note(e.message);}}
+
+(async()=>{
+ try{
+  const stored=(await ClarityAPI.get())?.settings||{};
+  settings={...defaults,...stored,...ALWAYS};
+  if(LEGACY[settings.mode])settings.mode=LEGACY[settings.mode];
+  if(!MODES[settings.mode])settings.mode='uhd';
+  if(stored.mode!==settings.mode||stored.adblock===false||stored.popupGuard===false||stored.webtoonGuard===false)save();
+ }catch{}
+ render();
+ for(const k of ['enabled','upscale','instant513'])$(k).onchange=()=>{settings[k]=$(k).checked;render();save();status();};
+ document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{settings.mode=r.value;render();save();});
+ $('reloadMain').onclick=$('reloadTab').onclick=reload;
+ $('retry').onclick=async()=>{try{await handshake();await ClarityAPI.tabMessage(tab.id,{type:'clarity40-retry'});}catch{try{await ClarityAPI.inject(tab.id);}catch(e){$('diag').textContent=e.message;}}await status();};
+ $('selectRegion').onclick=()=>act(async()=>{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-select-region'},2500);if(!r?.ok)throw Error(r?.error||'선택을 시작하지 못했습니다.');window.close();});
+ $('undoRepair').onclick=()=>act(async()=>{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity43-undo-manual'},2500);if(!r?.ok)throw Error(r?.error||'되돌릴 내용이 없습니다.');note('마지막 지우기를 되돌렸습니다.');await status();});
+ $('recheckSR').onclick=()=>act(async()=>{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity501-recheck-sr'},5000);if(!r?.ok)throw Error(r?.error||'다시 처리하지 못했습니다.');note(r.count?'이미지 '+r.count+'개를 다시 처리합니다.':'지금 화면에 처리할 이미지가 없습니다.');await status();});
+ $('recheck').onclick=()=>act(async()=>{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-recheck-visible'},10000);if(!r?.ok)throw Error(r?.error||'다시 검사하지 못했습니다.');note(r.count?'화면 영역 '+r.count+'개를 다시 검사합니다.':'처리할 화면 영역이 없습니다.');});
+ $('captureRetry505').onclick=()=>act(async()=>{if(!tab?.url)throw Error('현재 탭을 확인할 수 없습니다.');const u=new URL(tab.url);if(!/^https?:$/.test(u.protocol))throw Error('웹페이지에서 실행하세요.');const cur=await storageCall('get',['captureSites']);await storageCall('set',{captureSites:{...cur?.captureSites,[u.origin]:true}});$('captureConsent').checked=true;const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-consent'},5000);if(!r?.allowed)throw Error('화면 기반 처리를 켜지 못했습니다.');const s=await ClarityAPI.tabMessage(tab.id,{type:'clarity506-foreground'},5000);if(!s?.ok)throw Error(s?.error||'시작 버튼을 만들지 못했습니다.');window.close();});
+ $('modelTest').onclick=async()=>{const el=$('modelTest'),out=$('modelTestResult');el.disabled=true;out.textContent='모델 실행 중';try{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity45-model-test'},75000);if(!r?.ok)throw Error(r?.error||'모델 확인 실패');out.textContent=`정상 · ${r.model} · ${r.backend} · 64×64 → ${r.w}×${r.h} · ${r.ms}ms`;}catch(e){out.textContent=e.message;}finally{el.disabled=false;}};
+ try{[tab]=await ClarityAPI.tabs();$('host').textContent=new URL(tab.url).hostname;await consentInit();}catch(e){$('diag').textContent=e.message;}
+ await status();setInterval(status,1800);
+})();
+})();

@@ -6,14 +6,13 @@ Manifest V2. Content scripts run in the top frame at document_end. The popup con
 
 | Component | Responsibility |
 | --- | --- |
-| engine-400.js | Image discovery, processing, rendering, queues and state |
+| engine-400.js | Image discovery, processing, rendering, queues and state; also contains the WebGL2 direct renderer, UHD tiling and the ad/popup guard (the former direct-500.js, sr-470.js modules were inlined) |
 | background-400.js | Browser APIs, capture and neural job protocol |
 | api-400.js / bridge-400.js | Extension messaging |
 | pixel-worker-400.js | Pixel processing and Worker-based inference |
-| direct-500.js | WebGL2 direct rendering |
 | neural-core-400.js / neural-worker-400.js | Neural inference |
-| sr-470.js | UHD target sizing and tiled assembly |
-| learned-color-450.js / color-420.js | LUT and statistical color processing |
+| enhance-520.js | Image analysis, pre/post filters and the instant GPU display tier |
+| frame-grab-512.js | Hidden same-origin frame that reads originals the server refuses to the extension |
 | live-cnn-490.c / lut-500.c | Native C implementations for WASM |
 | panel-400.html / .css / .js | Settings and diagnostics |
 | reader-410.js and reader companions | Reading progress and continuity |
@@ -22,8 +21,8 @@ Manifest V2. Content scripts run in the top frame at document_end. The popup con
 
 Readable original → GPU/CNN or WASM → canvas or image replacement. If the browser authorizes capture, the visible-area path may be used after original access fails. Capture is not equivalent to original-pixel super-resolution. Long images can be divided into bounded strips. The 4K setting defines an aspect-preserving target; additional resampling can be required.
 
-The color classifier predicts weights for a 33³ LUT basis. The identity ONNX is retained as provenance rather than used as a color transform. Statistical preview and actual LUT application are distinct.
+Colour grading was removed in 5.4.0; the colour models stay in the full package only for provenance and are not loaded. Watermark removal is manual only: the user draws a box, a smart mask picks the stamp pixels inside it, and MI-GAN fills them.
 
 ## Limitations
 
-Actual Orion iOS GPU performance and capture API lifecycle have not been verified. The current capture fallback may fail or flash markers. Color differences at tile boundaries and incomplete restoration remain open defects. Do not treat successful inference as proof of visible output. Browser access restrictions must be respected.
+Actual Orion iOS GPU performance and capture API lifecycle have not been verified. The capture fallback flashes six calibration markers once per screen size. See KNOWN_ISSUES.md for open defects. Do not treat successful inference as proof of visible output. Browser access restrictions must be respected.
