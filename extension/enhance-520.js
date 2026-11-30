@@ -160,6 +160,12 @@ var ClarityEnhance52 = (() => {
     'float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}\n';
   const FS = {
     copy: 'void main(){frag=vec4(at(ivec2(gl_FragCoord.xy)),1.);}',
+    // 9-tap Catmull-Rom resampling from the source texture (LINEAR) to the target size: the instant display tier.
+    upcr: 'uniform vec2 srcSize,outSize;void main(){vec2 uv=gl_FragCoord.xy/outSize;vec2 pos=uv*srcSize;vec2 tc=floor(pos-.5)+.5;vec2 f=pos-tc;' +
+      'vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f);vec2 w12=w1+w2,o12=w2/w12;' +
+      'vec2 t0=(tc-1.)/srcSize,t3=(tc+2.)/srcSize,t12=(tc+o12)/srcSize;vec3 c=texture(src,vec2(t0.x,t0.y)).rgb*w0.x*w0.y+texture(src,vec2(t12.x,t0.y)).rgb*w12.x*w0.y+texture(src,vec2(t3.x,t0.y)).rgb*w3.x*w0.y' +
+      '+texture(src,vec2(t0.x,t12.y)).rgb*w0.x*w12.y+texture(src,vec2(t12.x,t12.y)).rgb*w12.x*w12.y+texture(src,vec2(t3.x,t12.y)).rgb*w3.x*w12.y' +
+      '+texture(src,vec2(t0.x,t3.y)).rgb*w0.x*w3.y+texture(src,vec2(t12.x,t3.y)).rgb*w12.x*w3.y+texture(src,vec2(t3.x,t3.y)).rgb*w3.x*w3.y;frag=vec4(clamp(c,0.,1.),1.);}',
     // Present: flip rows for the default framebuffer and add a +-0.5 LSB triangular dither against 8-bit banding.
     present: 'uniform float dither;void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=at(ivec2(p.x,size.y-1-p.y));float n=(hash(vec2(p))+hash(vec2(p)+71.3)-1.)*dither/255.;frag=vec4(clamp(c+n,0.,1.),1.);}',
     // JPEG deblocking across 8x8 boundaries: only small steps with low activity on both sides are treated as artefacts.
@@ -369,6 +375,59 @@ var ClarityEnhance52 = (() => {
     return chain(canvas, passes);
   }
 
+  /* ---------------- instant tier ---------------- */
+  // One GPU chain from the original to display resolution: Catmull-Rom -> line recovery -> tone/LUT -> present.
+  // Returns a new 2D canvas, or null without WebGL2. Typically tens of milliseconds, so it can run while scrolling.
+  function fastUpscale(source, W, H, opt = {}) {
+    if (!context()) return null;
+    const sw = source.naturalWidth || source.width, sh = source.naturalHeight || source.height;
+    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    if (!sw || !sh || W > max || H > max || sw > max || sh > max || W * H > 12e6) return null;
+    const made = [];
+    try {
+      glc.width = W; glc.height = H;
+      const srcT = tex(sw, sh, source, true); made.push({ t: srcT });
+      const a = target(W, H, true); made.push(a);
+      const pu = compile('upcr'); gl.useProgram(pu.p); gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, W, H);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, srcT); gl.uniform1i(pu.u('src'), 0); gl.uniform2i(pu.u('size'), sw, sh);
+      gl.uniform2f(pu.u('srcSize'), sw, sh); gl.uniform2f(pu.u('outSize'), W, H); gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      let cur = a.t;
+      const b = target(W, H, true); made.push(b);
+      run('line', cur, b, W, H, pr => gl.uniform1f(pr.u('amt'), opt.line ?? 0.7)); cur = b.t;
+      const cube = opt.bake && opt.bake.bytes ? opt.bake : null;
+      if (cube) {
+        const key = cube.n + '|' + (cube.key || '');
+        if (!lutTex || lutKey !== key) {
+          if (lutTex) gl.deleteTexture(lutTex);
+          lutTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, lutTex);
+          gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE);
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, cube.n, cube.n, cube.n, 0, gl.RGB, gl.UNSIGNED_BYTE, cube.bytes); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+          lutKey = key;
+        }
+        const c = target(W, H, true); made.push(c);
+        run('tone', cur, c, W, H, pr => {
+          gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, cur); gl.uniform1i(pr.u('base'), 1);
+          gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, lutTex); gl.uniform1i(pr.u('lut'), 2); gl.activeTexture(gl.TEXTURE0);
+          for (const k of ['hdr', 'shadow', 'vib', 'skyB', 'skinP']) gl.uniform1f(pr.u(k), 0);
+          gl.uniform1f(pr.u('lutAmt'), clamp(cube.amount)); gl.uniform1f(pr.u('lutN'), cube.n); gl.uniform1f(pr.u('lutProt'), 1); gl.uniform1f(pr.u('localBase'), 0);
+          gl.uniform4f(pr.u('u1'), 0, 1, 1, 0); gl.uniform4f(pr.u('u2'), 0, 0, 0, 0); gl.uniform3fv(pr.u('hsl'), new Float32Array(18));
+        });
+        cur = c.t;
+      }
+      run('present', cur, null, W, H, pr => gl.uniform1f(pr.u('dither'), 1));
+      const out = document.createElement('canvas'); out.width = W; out.height = H;
+      out.getContext('2d').drawImage(glc, 0, 0);
+      return out;
+    } catch (e) {
+      stats.error = String(e.message || e).slice(0, 160);
+      return null;
+    } finally {
+      for (const m of made) { if (m.fb) gl.deleteFramebuffer(m.fb); if (m.t) gl.deleteTexture(m.t); }
+      if (glc) glc.width = glc.height = 1;
+    }
+  }
+
   /* ---------------- .cube parsing (Custom LUT Studio) ---------------- */
   function parseCube(text) {
     let n = 0; const vals = [];
@@ -399,6 +458,6 @@ var ClarityEnhance52 = (() => {
     return { n, data: btoa(s) };
   }
 
-  return { analyze, plan, pre, post, parseCube, stats, _cache: cache };
+  return { analyze, plan, pre, post, fastUpscale, parseCube, stats, _cache: cache };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ClarityEnhance52;
