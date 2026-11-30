@@ -193,12 +193,12 @@ var ClarityEnhance52 = (() => {
     down: 'uniform ivec2 big;uniform sampler2D full;void main(){ivec2 p=ivec2(gl_FragCoord.xy)*8;float s=0.;for(int j=0;j<8;j++)for(int i=0;i<8;i++)s+=luma(texelFetch(full,clamp(p+ivec2(i,j),ivec2(0),big-1),0).rgb);frag=vec4(vec3(s/64.),1.);}',
     blur: 'uniform ivec2 dirv;void main(){ivec2 p=ivec2(gl_FragCoord.xy);float w[5]=float[5](.227,.194,.121,.054,.016);float s=at(p).r*w[0];for(int i=1;i<5;i++){s+=at(p+dirv*i).r*w[i]+at(p-dirv*i).r*w[i];}frag=vec4(vec3(s),1.);}',
     // Tone and colour: local tone mapping on a blurred base (HDR + shadow recovery, black point kept), colour regions, user studio, .cube LUT.
-    tone: 'uniform sampler2D base;uniform sampler3D lut;uniform float hdr,shadow,vib,skyB,skinP,lutAmt,lutN;uniform vec4 u1;uniform vec4 u2;uniform vec3 hsl[6];' +
+    tone: 'uniform sampler2D base;uniform sampler3D lut;uniform float hdr,shadow,vib,skyB,skinP,lutAmt,lutN,lutProt,localBase;uniform vec4 u1;uniform vec4 u2;uniform vec3 hsl[6];' +
       'vec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);float e=1e-10;return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x);}' +
       'vec3 hsv2rgb(vec3 c){vec4 K=vec4(1.,2./3.,1./3.,3.);vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www);return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y);}' +
       'float band(float h,float a,float b){float lo=smoothstep(a-.03,a+.02,h),hi=1.-smoothstep(b-.02,b+.03,h);return lo*hi;}' +
       'float tcurve(float x){float lift=shadow*.4*x*pow(1.-clamp(x/.5,0.,1.),2.);float y=x+lift;float k=max(y-.68,0.)/.32;return y-hdr*.09*k*k;}' +
-      'void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=at(p);vec2 uv=(vec2(p)+.5)/vec2(size);float L=luma(c);float B=texture(base,uv).r;' +
+      'void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=at(p);vec2 uv=(vec2(p)+.5)/vec2(size);float L=luma(c);float B=localBase>.5?texture(base,uv).r:L;' +
       'float D=L-B;float L2=tcurve(B)+D*(1.+hdr*.35+shadow*.15*(1.-smoothstep(.0,.4,B)));L2=mix(L,L2,smoothstep(.015,.05,L));c*=clamp((L2+.002)/(L+.002),.5,2.);c=clamp(c,0.,1.);' +
       'vec3 h=rgb2hsv(c);float skin=(band(h.x,0.,.11)+band(h.x,.95,1.05))*smoothstep(.1,.2,h.y)*(1.-smoothstep(.55,.72,h.y))*smoothstep(.3,.45,h.z);' +
       'float sky=band(h.x,.5,.68)*smoothstep(.15,.3,h.y)*smoothstep(.45,.6,h.z);float leaf=band(h.x,.2,.45)*smoothstep(.15,.3,h.y);' +
@@ -208,7 +208,7 @@ var ClarityEnhance52 = (() => {
       'float ly=luma(c);float ws=1.-smoothstep(0.,.45,ly),wm=1.-abs(ly-.5)*2.,wh=smoothstep(.55,1.,ly);float ly2=clamp(ly+u2.x*.2*ws+u2.y*.2*max(wm,0.)+u2.z*.2*wh,0.,1.);c*=clamp((ly2+.002)/(ly+.002),.4,2.5);c=clamp(c,0.,1.);' +
       'vec3 hv=rgb2hsv(c);float cen[6]=float[6](0.,.083,.167,.333,.6,.78);vec3 acc=vec3(0.);float wsum=0.;for(int i=0;i<6;i++){float d=abs(hv.x-cen[i]);d=min(d,1.-d);float w=max(0.,1.-d/.11)*smoothstep(.04,.15,hv.y);acc+=hsl[i]*w;wsum+=w;}' +
       'if(wsum>0.){vec3 a=acc/max(wsum,1.);hv.x=fract(hv.x+a.x/360.);hv.y=clamp(hv.y*(1.+a.y),0.,1.);hv.z=clamp(hv.z*(1.+a.z*.5),0.,1.);c=hsv2rgb(hv);}}' +
-      'if(lutAmt>0.){vec3 l=texture(lut,c*(lutN-1.)/lutN+.5/lutN).rgb;c=mix(c,l,lutAmt);}frag=vec4(clamp(c,0.,1.),1.);}'
+      'if(lutAmt>0.){vec3 l=texture(lut,c*(lutN-1.)/lutN+.5/lutN).rgb;float a=lutAmt;if(lutProt>.5){float ch=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)),lm=luma(c);a*=.25+.75*max(smoothstep(0.,1.,ch/.12),smoothstep(0.,1.,min(lm,1.-lm)/.1));}c=mix(c,l,a);}frag=vec4(clamp(c,0.,1.),1.);}'
   };
   function compile(name) {
     if (progs[name]) return progs[name];
@@ -310,15 +310,16 @@ var ClarityEnhance52 = (() => {
     return ok;
   }
   let lutTex = null, lutKey = '';
-  function post(canvas, p, studio, scale = 2) {
-    if (!p && !studio?.enabled) return false;
+  function post(canvas, p, studio, scale = 2, opt = {}) {
+    if (!p && !studio?.enabled && !opt.bake) return false;
     p = p || { line: 0, text: 0, hdr: 0, shadow: 0, vibrance: 0, skyBoost: 0, skinProtect: 0 };
     if (!context()) return false;
     const W = canvas.width, H = canvas.height, passes = [];
     if (p.line > 0.05) passes.push({ name: 'line', set: pr => gl.uniform1f(pr.u('amt'), p.line) });
     if (p.text > 0.05) passes.push({ name: 'text', set: pr => { gl.uniform1f(pr.u('amt'), clamp(p.text)); gl.uniform1i(pr.u('R'), Math.max(1, Math.round(scale))); } });
     const st = studio && studio.enabled ? studio : null;
-    const cube = st && st.cube && st.cube.n >= 2 && st.cube.data ? st.cube : null;
+    const cube = st && st.cube && st.cube.n >= 2 && st.cube.data ? st.cube : (opt.bake && opt.bake.n >= 2 && opt.bake.bytes ? opt.bake : null);
+    const local = !opt.strip;
     passes.push({
       name: 'tone',
       prep: (cur, made) => {
@@ -332,12 +333,13 @@ var ClarityEnhance52 = (() => {
         run('blur', a.t, b, bw, bh, pr => gl.uniform2i(pr.u('dirv'), 1, 0));
         run('blur', b.t, a, bw, bh, pr => gl.uniform2i(pr.u('dirv'), 0, 1));
         post.base = a.t;
+        if (!local) { /* strips: global tone only, so tiles meet without a seam */ }
         if (cube) {
-          let hsh = 2166136261; for (let i = 0; i < cube.data.length; i += 7) hsh = Math.imul(hsh ^ cube.data.charCodeAt(i), 16777619);
-          const key = cube.n + '|' + cube.data.length + '|' + (hsh >>> 0);
+          let hsh = 2166136261; if (!cube.key) for (let i = 0; i < cube.data.length; i += 7) hsh = Math.imul(hsh ^ cube.data.charCodeAt(i), 16777619);
+          const key = cube.n + '|' + (cube.key || (cube.data.length + '|' + (hsh >>> 0)));
           if (!lutTex || lutKey !== key) {
             if (lutTex) gl.deleteTexture(lutTex);
-            const raw = Uint8Array.from(atob(cube.data), ch => ch.charCodeAt(0));
+            const raw = cube.bytes || Uint8Array.from(atob(cube.data), ch => ch.charCodeAt(0));
             lutTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, lutTex);
             gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
             for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE);
@@ -354,7 +356,7 @@ var ClarityEnhance52 = (() => {
         gl.activeTexture(gl.TEXTURE0);
         gl.uniform1f(pr.u('hdr'), p.hdr); gl.uniform1f(pr.u('shadow'), p.shadow); gl.uniform1f(pr.u('vib'), p.vibrance);
         gl.uniform1f(pr.u('skyB'), p.skyBoost); gl.uniform1f(pr.u('skinP'), p.skinProtect);
-        gl.uniform1f(pr.u('lutAmt'), cube ? clamp((st.cubeAmount ?? 100) / 100) : 0); gl.uniform1f(pr.u('lutN'), cube ? cube.n : 2);
+        gl.uniform1f(pr.u('lutAmt'), cube ? (cube.bytes ? clamp(cube.amount) : clamp((st.cubeAmount ?? 100) / 100)) : 0); gl.uniform1f(pr.u('lutN'), cube ? cube.n : 2); gl.uniform1f(pr.u('lutProt'), cube && cube.bytes ? 1 : 0); gl.uniform1f(pr.u('localBase'), local ? 1 : 0);
         const v = k => Number.isFinite(+st?.[k]) ? +st[k] : 0;
         gl.uniform4f(pr.u('u1'), v('exposure') / 100, 1 + v('contrast') / 100, 1 + v('saturation') / 100, v('temperature') / 100);
         gl.uniform4f(pr.u('u2'), v('shadows') / 100, v('mids') / 100, v('highlights') / 100, st ? 1 : 0);

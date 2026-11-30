@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "5.3.1",
+  "version": "5.3.2",
   "sources": {
     "README.txt": "57cc0fcfb7124a66dbcb325a7c8f9a306c050769",
     "THIRD_PARTY_LICENSES.txt": "414ef66a78b676c300b74cd1351f303ca478d8de",
     "api-400.js": "ca81a192da1ddfadb743f07a2bd803da997b4e18",
-    "background-400.js": "552f1fc50260214d46e76dc38fd4914f73bf0058",
+    "background-400.js": "02464e973cd83b30b8587d3d88619df827bcf888",
     "bridge-400.js": "77903ee8934425c03138c8bd1d112513af851de8",
     "color-420.js": "0b81f36f62f7ace5a01762f90bcf790da54fafba",
     "direct-500.js": "d3f08a20051ea6993d6d28cc58a354f1b99e0758",
-    "engine-400.js": "ee2d8a7dbf9c64fab60f63126f0907f2d16d8406",
-    "enhance-520.js": "550e90edf562e1109cc667dba5ff5d73587a2ff5",
+    "engine-400.js": "a2c48cfccbc1e0ed5b282ff7530d13b4e6c6eef4",
+    "enhance-520.js": "c7e639016ca1113326ecf20b55c614a454fad8a8",
     "frame-grab-512.js": "7d179164ed10ae0159dd6657f7649fdeb207abdd",
     "glass-ribbon.svg": "ad9ede37c8b9440a4f0a8b02e3ecd8e98fe815b8",
     "icons/128.png": "27437c591c6313ac99856186d2753972ecdefbb8",
@@ -18,7 +18,7 @@
     "learned-color-450.js": "6c71481de9847158e92936a4cefb548d275c79f2",
     "live-cnn-490.c": "fea3905d0f1a65b97f2081dd240a185df1833a7f",
     "lut-500.c": "36c88bda27caf1e74d4d16dd433102172c8a1325",
-    "manifest.json": "ddcc681407d2b24b40f962987c7adf7084884814",
+    "manifest.json": "eb2a9a101a0c11b0b91fa7e1f099158ede82575d",
     "models/licenses/LaMa-Apache-2.0.txt": "d645695673349e3947e8e5ae42332d0ac3164cd7",
     "models/licenses/ONNX-Runtime-MIT.txt": "d0bc5cc62047adc54c818bc9bf0d1b7153567217",
     "models/licenses/Real-ESRGAN-BSD-3-Clause.txt": "238a0699979aadcc1cdf2deaf39d3a3b551ee2dc",
@@ -26,8 +26,8 @@
     "neural-core-400.js": "9db987035cd704f5ac351bfacc6a2f0a504d999e",
     "neural-worker-400.js": "c835adafbd2059a59cc2df32706b7de2bbb8e307",
     "panel-400.css": "f858624f046406e26b28fd9c4e989fb4e026eb47",
-    "panel-400.html": "aa4f035fa687e1f47754cb04db64462a194fc8d1",
-    "panel-400.js": "57ec92d7e3e8041378083105cf6d0ad6e65f0839",
+    "panel-400.html": "c0a81043f8f6316f8c1b5ba4f0782bd72abd554b",
+    "panel-400.js": "def71c00755aadee101bcc9a3f50923cf099432c",
     "pixel-worker-400.js": "139d4fbb7e630db3021dd1ed72027d97f9ce0304",
     "reader-410.js": "fe69f15659006f617d23a9c7ba96793a43cb0edd",
     "reader-common-410.js": "84b224cefa5c2207dac321c2c6406630b5f653ae",
@@ -42,7 +42,7 @@
     "validation-5.0.8.json": "a50e40428a3044db9e74dcd6cde6464937f9fdbd",
     "validation-5.0.9.json": "de533daf8d0d0e8b2e6228e00287844b1f69d5a5",
     "validation.json": "adcfd5c0d045eed906f7fdacef73a43c2777d5e2",
-    "watermark-530.js": "a11932fde11d049f859a3d81f2c473da53f5ddf9"
+    "watermark-530.js": "0fd533608376b47d5878f6863929492961aa7a29"
   },
   "assets": [
     {

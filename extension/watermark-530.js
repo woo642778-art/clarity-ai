@@ -242,6 +242,9 @@ var ClarityWatermark53 = (() => {
   }
   function detect(canvas, opts = {}) {
     const W = canvas.width, H = canvas.height;
+    // Discovery costs CPU per image; stop looking after 15 images of a page without a repeated overlay.
+    state.seen = (state.seen || 0) + 1;
+    if (!state.templates.length && state.seen > 15) { state.last = '반복 워터마크 없음 · 탐지 중지'; return []; }
     if (W < 120 || H < 80 || W * H > 6e6) return [];
     const g = canvas.getContext('2d', { willReadFrequently: true });
     const d = g.getImageData(0, 0, W, H).data;
