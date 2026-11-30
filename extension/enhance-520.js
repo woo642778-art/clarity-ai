@@ -216,24 +216,48 @@ var ClarityEnhance52 = (() => {
       'if(wsum>0.){vec3 a=acc/max(wsum,1.);hv.x=fract(hv.x+a.x/360.);hv.y=clamp(hv.y*(1.+a.y),0.,1.);hv.z=clamp(hv.z*(1.+a.z*.5),0.,1.);c=hsv2rgb(hv);}}' +
       'if(lutAmt>0.){vec3 l=texture(lut,c*(lutN-1.)/lutN+.5/lutN).rgb;float a=lutAmt;if(lutProt>.5){float ch=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)),lm=luma(c);a*=.25+.75*max(smoothstep(0.,1.,ch/.12),smoothstep(0.,1.,min(lm,1.-lm)/.1));}c=mix(c,l,a);}frag=vec4(clamp(c,0.,1.),1.);}'
   };
+  /* 5.7.0: the last pass of a chain renders straight to the default framebuffer with the row flip and dither that the separate
+     'present' pass used to add, saving one full-resolution pass per chain. Same arithmetic: logical pixel = flipped fragment row,
+     dither hashed on the output fragment, as before. */
+  function finalSource(name) {
+    return 'uniform float ditherOut_;ivec2 fc_(){ivec2 p=ivec2(gl_FragCoord.xy);return ivec2(p.x,size.y-1-p.y);}\n' +
+      FS[name].split('ivec2(gl_FragCoord.xy)').join('fc_()').replace('void main(){', 'void main0_(){') +
+      'void main(){main0_();ivec2 q=ivec2(gl_FragCoord.xy);float n=(hash(vec2(q))+hash(vec2(q)+71.3)-1.)*ditherOut_/255.;frag=vec4(clamp(frag.rgb+n,0.,1.),1.);}';
+  }
   function compile(name) {
     if (progs[name]) return progs[name];
+    const fin = name.endsWith('#final'), base = fin ? name.slice(0, -6) : name;
     const mk = (type, code) => { const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(name + ' shader: ' + gl.getShaderInfoLog(s)); return s; };
     const p = gl.createProgram();
     gl.attachShader(p, mk(gl.VERTEX_SHADER, VS));
-    gl.attachShader(p, mk(gl.FRAGMENT_SHADER, HEAD + FS[name]));
+    gl.attachShader(p, mk(gl.FRAGMENT_SHADER, HEAD + (fin ? finalSource(base) : FS[base])));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(name + ' link: ' + gl.getProgramInfoLog(p));
     const loc = {};
     progs[name] = { p, u: n => (n in loc ? loc[n] : (loc[n] = gl.getUniformLocation(p, n))) };
     return progs[name];
   }
+  /* 5.7.0: hand the finished frame to a display canvas. With an OffscreenCanvas context the drawing buffer is transferred
+     (no pixel copy) into a 'bitmaprenderer' canvas; otherwise it is copied with drawImage as before. */
+  function present(W, H) {
+    const out = document.createElement('canvas'); out.width = W; out.height = H;
+    if (typeof glc.transferToImageBitmap === 'function') {
+      const bmp = glc.transferToImageBitmap();
+      const br = out.getContext('bitmaprenderer');
+      if (br) { br.transferFromImageBitmap(bmp); stats.present = 'transfer'; return out; }
+      out.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); stats.present = 'bitmap copy'; return out;
+    }
+    out.getContext('2d').drawImage(glc, 0, 0); stats.present = 'copy';
+    return out;
+  }
   function context() {
     if (failed) return null;
     if (gl && !gl.isContextLost()) return gl;
     for (const k in progs) delete progs[k];
-    glc = document.createElement('canvas');
-    gl = glc.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: false, antialias: false, depth: false, stencil: false, alpha: false });
+    const attrs = { premultipliedAlpha: false, preserveDrawingBuffer: false, antialias: false, depth: false, stencil: false, alpha: false };
+    gl = null;
+    try { if (typeof OffscreenCanvas === 'function') { glc = new OffscreenCanvas(1, 1); gl = glc.getContext('webgl2', attrs); } } catch { gl = null; }
+    if (!gl) { glc = document.createElement('canvas'); gl = glc.getContext('webgl2', attrs); }
     if (!gl) { failed = true; stats.gpu = 'WebGL2 없음 · 향상 생략'; return null; }
     glc.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; stats.gpu = 'GPU context lost'; });
     vao = gl.createVertexArray();
@@ -252,8 +276,8 @@ var ClarityEnhance52 = (() => {
     return t;
   }
   function target(w, h, linear) { const t = tex(w, h, null, linear), fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, fb, w, h }; }
-  function run(name, input, out, w, h, set) {
-    const pr = compile(name);
+  function run(name, input, out, w, h, set, final = false) {
+    const pr = compile(final ? name + '#final' : name);
     gl.useProgram(pr.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
     gl.viewport(0, 0, out ? out.w : w, out ? out.h : h);
@@ -261,6 +285,7 @@ var ClarityEnhance52 = (() => {
     gl.uniform1i(pr.u('src'), 0);
     gl.uniform2i(pr.u('size'), w, h);
     if (set) set(pr);
+    if (final) gl.uniform1f(pr.u('ditherOut_'), 1);
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -275,13 +300,13 @@ var ClarityEnhance52 = (() => {
     try {
       glc.width = W; glc.height = H;
       let cur = tex(W, H, canvas, true); made.push({ t: cur });
-      for (const ps of passes) {
+      passes.forEach((ps, i) => {
         if (ps.prep) ps.prep(cur, made);
+        if (i === passes.length - 1) { run(ps.name, cur, null, W, H, ps.set, true); return; }
         const o = target(W, H, true); made.push(o);
         run(ps.name, cur, o, W, H, ps.set);
         cur = o.t;
-      }
-      run('present', cur, null, W, H, pr => gl.uniform1f(pr.u('dither'), 1));
+      });
       const g = canvas.getContext('2d');
       g.globalCompositeOperation = 'copy';
       g.drawImage(glc, 0, 0);
@@ -326,9 +351,15 @@ var ClarityEnhance52 = (() => {
     const st = studio && studio.enabled ? studio : null;
     const cube = st && st.cube && st.cube.n >= 2 && st.cube.data ? st.cube : (opt.bake && opt.bake.n >= 2 && opt.bake.bytes ? opt.bake : null);
     const local = !opt.strip;
-    passes.push({
+    /* 5.7.0: the base layer only enters through the HDR and shadow terms (with both at zero the tone curve returns the pixel's
+       own luma exactly), so it is built only when one of them is active, and the tone pass is skipped when nothing in it acts. */
+    const needBase = local && (p.hdr > 0.005 || p.shadow > 0.005);
+    const toneIdle = !cube && !st && p.hdr <= 0.005 && p.shadow <= 0.005 && p.vibrance <= 0.005 && p.skyBoost <= 0.003;
+    if (!toneIdle) passes.push({
       name: 'tone',
       prep: (cur, made) => {
+        post.base = null;
+        if (needBase) {
         // Base layer: 1/8 luma, separable blur.
         const bw = Math.max(1, Math.ceil(W / 8)), bh = Math.max(1, Math.ceil(H / 8));
         const a = target(bw, bh, true), b = target(bw, bh, true); made.push(a, b);
@@ -339,7 +370,7 @@ var ClarityEnhance52 = (() => {
         run('blur', a.t, b, bw, bh, pr => gl.uniform2i(pr.u('dirv'), 1, 0));
         run('blur', b.t, a, bw, bh, pr => gl.uniform2i(pr.u('dirv'), 0, 1));
         post.base = a.t;
-        if (!local) { /* strips: global tone only, so tiles meet without a seam */ }
+        }
         if (cube) {
           let hsh = 2166136261; if (!cube.key) for (let i = 0; i < cube.data.length; i += 7) hsh = Math.imul(hsh ^ cube.data.charCodeAt(i), 16777619);
           const key = cube.n + '|' + (cube.key || (cube.data.length + '|' + (hsh >>> 0)));
@@ -362,7 +393,7 @@ var ClarityEnhance52 = (() => {
         gl.activeTexture(gl.TEXTURE0);
         gl.uniform1f(pr.u('hdr'), p.hdr); gl.uniform1f(pr.u('shadow'), p.shadow); gl.uniform1f(pr.u('vib'), p.vibrance);
         gl.uniform1f(pr.u('skyB'), p.skyBoost); gl.uniform1f(pr.u('skinP'), p.skinProtect);
-        gl.uniform1f(pr.u('lutAmt'), cube ? (cube.bytes ? clamp(cube.amount) : clamp((st.cubeAmount ?? 100) / 100)) : 0); gl.uniform1f(pr.u('lutN'), cube ? cube.n : 2); gl.uniform1f(pr.u('lutProt'), cube && cube.bytes ? 1 : 0); gl.uniform1f(pr.u('localBase'), local ? 1 : 0);
+        gl.uniform1f(pr.u('lutAmt'), cube ? (cube.bytes ? clamp(cube.amount) : clamp((st.cubeAmount ?? 100) / 100)) : 0); gl.uniform1f(pr.u('lutN'), cube ? cube.n : 2); gl.uniform1f(pr.u('lutProt'), cube && cube.bytes ? 1 : 0); gl.uniform1f(pr.u('localBase'), needBase ? 1 : 0);
         const v = k => Number.isFinite(+st?.[k]) ? +st[k] : 0;
         gl.uniform4f(pr.u('u1'), v('exposure') / 100, 1 + v('contrast') / 100, 1 + v('saturation') / 100, v('temperature') / 100);
         gl.uniform4f(pr.u('u2'), v('shadows') / 100, v('mids') / 100, v('highlights') / 100, st ? 1 : 0);
@@ -392,9 +423,10 @@ var ClarityEnhance52 = (() => {
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, srcT); gl.uniform1i(pu.u('src'), 0); gl.uniform2i(pu.u('size'), sw, sh);
       gl.uniform2f(pu.u('srcSize'), sw, sh); gl.uniform2f(pu.u('outSize'), W, H); gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLES, 0, 3);
       let cur = a.t;
-      const b = target(W, H, true); made.push(b);
-      run('line', cur, b, W, H, pr => gl.uniform1f(pr.u('amt'), opt.line ?? 0.7)); cur = b.t;
       const cube = opt.bake && opt.bake.bytes ? opt.bake : null;
+      const lineSet = pr => gl.uniform1f(pr.u('amt'), opt.line ?? 0.7);
+      if (!cube) run('line', cur, null, W, H, lineSet, true);
+      else { const b = target(W, H, true); made.push(b); run('line', cur, b, W, H, lineSet); cur = b.t; }
       if (cube) {
         const key = cube.n + '|' + (cube.key || '');
         if (!lutTex || lutKey !== key) {
@@ -405,20 +437,15 @@ var ClarityEnhance52 = (() => {
           gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, cube.n, cube.n, cube.n, 0, gl.RGB, gl.UNSIGNED_BYTE, cube.bytes); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
           lutKey = key;
         }
-        const c = target(W, H, true); made.push(c);
-        run('tone', cur, c, W, H, pr => {
+        run('tone', cur, null, W, H, pr => {
           gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, cur); gl.uniform1i(pr.u('base'), 1);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, lutTex); gl.uniform1i(pr.u('lut'), 2); gl.activeTexture(gl.TEXTURE0);
           for (const k of ['hdr', 'shadow', 'vib', 'skyB', 'skinP']) gl.uniform1f(pr.u(k), 0);
           gl.uniform1f(pr.u('lutAmt'), clamp(cube.amount)); gl.uniform1f(pr.u('lutN'), cube.n); gl.uniform1f(pr.u('lutProt'), 1); gl.uniform1f(pr.u('localBase'), 0);
           gl.uniform4f(pr.u('u1'), 0, 1, 1, 0); gl.uniform4f(pr.u('u2'), 0, 0, 0, 0); gl.uniform3fv(pr.u('hsl'), new Float32Array(18));
-        });
-        cur = c.t;
+        }, true);
       }
-      run('present', cur, null, W, H, pr => gl.uniform1f(pr.u('dither'), 1));
-      const out = document.createElement('canvas'); out.width = W; out.height = H;
-      out.getContext('2d').drawImage(glc, 0, 0);
-      return out;
+      return present(W, H);
     } catch (e) {
       stats.error = String(e.message || e).slice(0, 160);
       return null;
