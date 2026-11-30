@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "name": "Clarity AI Orion 5.1.6",
-  "version": "5.1.6",
+  "name": "Clarity AI Orion 5.2.0",
+  "version": "5.2.0",
   "description": "Adaptive color grading, precise region restoration and reading continuity",
   "icons": {
     "32": "icons/32.png",
@@ -13,6 +13,7 @@
         "<all_urls>"
       ],
       "js": [
+        "enhance-520.js",
         "engine-400.js",
         "reader-common-410.js",
         "reader-410.js"
