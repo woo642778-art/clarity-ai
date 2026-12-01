@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/><meta content="light dark" name="color-scheme"/><title>북마크</title><link href="bookmarks-595.css" rel="stylesheet"/></head><body>
+<header class="top"><h1>북마크</h1><button class="clear" id="clearAll" type="button">북마크 비우기</button></header>
+<div class="tools"><input id="q" placeholder="제목·사이트 검색" type="search"/><select aria-label="정렬" id="sort"><option value="recent">최근 저장순</option><option value="title">제목순</option><option value="site">사이트순</option></select></div>
+<p class="count" id="count"></p>
+<main class="grid" id="grid"></main>
+<p class="empty" hidden id="empty">아직 북마크가 없습니다.<br/>읽는 중에 Clarity 패널에서 <b>현재 위치 북마크</b>를 누르세요.</p>
+<p class="toast" hidden id="toast" role="status"></p>
+<script src="api-400.js"></script><script src="reader-common-410.js"></script><script src="bookmarks-595.js"></script></body></html>

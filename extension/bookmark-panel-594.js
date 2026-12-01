@@ -17,6 +17,7 @@
    try{snap=await ClarityAPI.tabMessage(tab.id,{type:'clarity41-reader',action:'bookmark'},3000);}catch{}
    if(!snap?.ok)snap={url:tab.url,title:tab.title||''};
    const r=await C.addBookmark(snap);note(r.updated?'북마크 위치를 지금 위치로 바꿨습니다.':Number.isFinite(r.bookmark.y)?'북마크했습니다.':'북마크했습니다. 이 페이지에서는 위치를 읽지 못해 처음부터 열립니다.');await render();}catch(e){note(e.message||String(e));}finally{el.disabled=false;}};
+ $('openBookmarks').onclick=async()=>{const api=globalThis.browser||globalThis.chrome,url=api.runtime.getURL('bookmarks-595.html');try{if(globalThis.browser)await api.tabs.create({url});else await new Promise((res,rej)=>api.tabs.create({url},v=>api.runtime.lastError?rej(Error(api.runtime.lastError.message)):res(v)));window.close();}catch(e){try{await (globalThis.browser?api.tabs.update(tab.id,{url}):new Promise(r=>api.tabs.update(tab.id,{url},r)));window.close();}catch{note('북마크 화면을 열지 못했습니다: '+(e.message||e));}}};
  $('bookmarkSearch').oninput=e=>{filter=e.target.value;render();};
  (async()=>{try{[tab]=await ClarityAPI.tabs();}catch{}$('addBookmark').disabled=!tab||!/^https?:/.test(tab?.url||'');await render();})();
 })();
