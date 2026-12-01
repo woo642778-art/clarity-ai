@@ -1,11 +1,11 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.8.1';
+const BUILD='5.9.0';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
 const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,...ALWAYS};
 const MODES={'uhd-live':'가장 빠르게 4K로 표시합니다. 빠르게 넘겨 볼 때 좋습니다.',uhd:'스크롤을 따라가며 4K로 표시합니다. 대부분의 경우 이 설정이 좋습니다.','uhd-detail':'선과 글자를 가장 정밀하게 복원합니다. 처리가 조금 느립니다.'};
-// Modes removed from the panel in 5.8.1 map to the nearest remaining one.
+// Modes removed from the panel in 5.9.0 map to the nearest remaining one.
 const LEGACY={fast:'uhd-live',ai:'uhd',strong:'uhd'};
 let settings={...defaults},tab,busy=false,noteUntil=0,connected=false,healTried=false;
 
