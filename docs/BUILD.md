@@ -13,13 +13,13 @@ python scripts/build.py --check-source
 python scripts/build.py
 ```
 
-Use python3 on systems that do not have a python alias or py -3 on Windows. The ZIP is written to dist/Clarity_AI_Orion_iOS_v5.9.7-public-esr.zip. Its corresponding .build.json report identifies each actual model and SHA-256. All source paths are rooted at extension/ and the installer has manifest.json at its root. The public ESR model has a different hash from the original supplied file, and is not represented as byte-identical.
+Use python3 on systems that do not have a python alias or py -3 on Windows. The ZIP is written to dist/Clarity_AI_Orion_iOS_v5.9.8-public-esr.zip. Its corresponding .build.json report identifies each actual model and SHA-256. All source paths are rooted at extension/ and the installer has manifest.json at its root. The public ESR model has a different hash from the original supplied file, and is not represented as byte-identical.
 
 ## 3. Testing and offline builds
 
 ```sh
 python -m pip install onnxruntime==1.22.0 numpy==2.2.6
-python scripts/smoke.py dist/Clarity_AI_Orion_iOS_v5.9.7-public-esr.zip
+python scripts/smoke.py dist/Clarity_AI_Orion_iOS_v5.9.8-public-esr.zip
 python scripts/build.py --offline
 ```
 
@@ -29,7 +29,7 @@ The smoke test validates the ESR model's real 4x inference with a seeded synthet
 
 Edit extension/ files, run python scripts/build.py --dev, and test the produced ZIP in a browser. The original sources are preserved; --dev relaxes original source identity checks only, not model integrity. JS is shipped directly; the C sources document the existing embedded WASM implementation and the normal packaging step does not recompile those modules. Modifications to C require a separate WASM compilation and embedding workflow, which is not yet reconstructed.
 
-The strict snapshot lock is useful for reproducing a locked release (currently v5.9.7; the v5.0.9 snapshot is in Git history). New releases should update manifest/version labels, source lock, dependencies, CI expected paths and validation documentation in the same change. Use the Git blob SHA calculated by git hash-object extension/<path> for the sources entries. Review dependency changes and preserve upstream attribution.
+The strict snapshot lock is useful for reproducing a locked release (currently v5.9.8; the v5.0.9 snapshot is in Git history). New releases should update manifest/version labels, source lock, dependencies, CI expected paths and validation documentation in the same change. Use the Git blob SHA calculated by git hash-object extension/<path> for the sources entries. Review dependency changes and preserve upstream attribution.
 
 ## 5. Optional historical reproduction
 
@@ -45,4 +45,4 @@ The public FP32 ESR variant comes from a pinned SkillSafe export of Real-ESRGAN 
 
 ## 8. Orion iOS lite package
 
-python scripts/build.py --lite builds dist/Clarity_AI_Orion_iOS_v5.9.7-lite.zip (about 13 MB) without models/lama.onnx, models/migan.onnx, models/esr.onnx and models/detector.onnx. Its build report lists the omitted models. See ORION_INSTALL.md for installation.
+python scripts/build.py --lite builds dist/Clarity_AI_Orion_iOS_v5.9.8-lite.zip (about 13 MB) without models/lama.onnx, models/migan.onnx, models/esr.onnx and models/detector.onnx. Its build report lists the omitted models. See ORION_INSTALL.md for installation.

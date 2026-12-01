@@ -132,10 +132,13 @@
  function save(){store('set',{clarityQuiet596:{speed,bright}});}
  function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root]'))e.removeAttribute(e.hasAttribute('data-cq-root')?'data-cq-root':'data-cq-path');style?.remove();host?.remove();host=root=style=null;
   for(const l of document.querySelectorAll('link[data-cq-icon]')){l.href=l.getAttribute('data-cq-icon');l.removeAttribute('data-cq-icon');}}
- async function start(){if(on||!(await wanted()))return;const v=(await store('get',['clarityQuiet596']))?.clarityQuiet596;if(v){speed=Number.isFinite(v.speed)?v.speed:speed;bright=Number.isFinite(v.bright)?v.bright:bright;}
-  on=true;if(isChapter())chapter();else if(R.landing(location.href))await home();else{neutralTab();on=false;}}
+ /* 5.9.7: tell quiet-early-597.js whether to keep the next page dark until the quiet view is ready, and lift that cover */
+ function flag(v){try{if(v)localStorage.setItem('clarity597.quiet','1');else localStorage.removeItem('clarity597.quiet');}catch{}}
+ function uncover(){document.getElementById('cq-early')?.remove();}
+ async function start(){if(on)return;if(!(await wanted())){flag(false);uncover();tries=99;return;}flag(true);const v=(await store('get',['clarityQuiet596']))?.clarityQuiet596;if(v){speed=Number.isFinite(v.speed)?v.speed:speed;bright=Number.isFinite(v.bright)?v.bright:bright;}
+  on=true;if(isChapter()){chapter();uncover();}else if(R.landing(location.href)){await home();uncover();}else{neutralTab();on=false;if(document.readyState==='complete'||tries>=6)uncover();}}
  // Chapters often finish loading their pictures after document_end: look again for a few seconds.
- let tries=0;const tick=()=>{if(on||tries++>12)return;start().then(()=>{if(!on)setTimeout(tick,500);});};
- api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const n=c.settings.newValue?.quiet596===true;if(!n&&on)off();else if(n&&!on){tries=0;tick();}}});
+ let tries=0;const tick=()=>{if(on||tries++>14){uncover();return;}start().then(()=>{if(!on&&tries<99)setTimeout(tick,document.getElementById('cq-early')?150:500);});};
+ api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const n=c.settings.newValue?.quiet596===true;if(!n){flag(false);uncover();}if(!n&&on)off();else if(n&&!on){tries=0;tick();}}});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick,{once:true});else tick();
 })();
