@@ -1,7 +1,7 @@
 /* Clarity 5.9.6: quiet view. On reader sites (and sites Clarity judged harmful) it removes the site's branding, menus, ads and
    badges. A chapter shows only its pictures, with glass controls on a tap: previous and next chapter (the site's own buttons
    are pressed, so they really work), auto-scroll, brightness and progress. The site's home page is replaced by a quiet library:
-   continue reading, bookmarks and the site's own search. The tab title and icon become neutral. Off by default (panel switch). */
+   continue reading, bookmarks and the site's own search. The tab keeps the site's own title and icon. Off by default (panel switch). */
 (()=>{'use strict';
  if(window!==top||!/^https?:$/.test(location.protocol)||globalThis.__clarityQuiet596)return;globalThis.__clarityQuiet596=true;
  const R=globalThis.ClarityReader41,api=globalThis.browser||globalThis.chrome;if(!R||!api?.storage?.local)return;
@@ -45,8 +45,8 @@
  function slider(el,value,set){const tr=el.querySelector('.track'),b=tr.querySelector('b');const put=v=>{b.style.left=v+'%';};put(value);
   const at=e=>{const r=tr.getBoundingClientRect(),x=(e.touches?e.touches[0].clientX:e.clientX);return Math.max(0,Math.min(100,Math.round((x-r.left)/r.width*100)));};
   const move=e=>{const v=at(e);put(v);set(v);if(e.cancelable)e.preventDefault();};tr.addEventListener('pointerdown',e=>{tr.setPointerCapture?.(e.pointerId);move(e);});tr.addEventListener('pointermove',e=>{if(e.buttons||e.pressure)move(e);});}
- function neutralTab(){/* the site's real title stays available to reading history and bookmarks */const set=()=>{if(document.title!=='읽기'){globalThis.__cqTitle596=document.title;document.title='읽기';}};set();clearInterval(titleTimer);titleTimer=setInterval(set,1500);
-  for(const l of document.querySelectorAll('link[rel~="icon"],link[rel="apple-touch-icon"]'))l.setAttribute('data-cq-icon',l.getAttribute('href')||''),l.href='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#2a2a2e"/></svg>');}
+ /* 5.9.9: the tab keeps the site's own title and icon (the address bar shows the site anyway, and the browser's bar cannot be changed by an extension) */
+ function neutralTab(){}
 
  /* ---------------- chapter ---------------- */
  function chapter(){mode='chapter';const imgs=comicImages(),box=lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');
