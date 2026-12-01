@@ -7,10 +7,11 @@ var ClarityWorkStore=(()=>{'use strict';
  const norm=t=>String(t||'').toLowerCase().normalize('NFKC').replace(/[\s\-–—:|·.,!?'"“”‘’()[\]{}<>~]/g,'');
  // "작품명 23화 - 사이트", "[작품명] 23화", "작품명 - 블랙툰": the work part, without the site name and brackets.
  function workName(info){let w=String(info?.work||'').trim();if(!w)w=String(info?.title||'').split(/\s[|\-–]\s/)[0];w=w.replace(/^\[(.+?)\]$/,'$1').replace(/\s*[\-–|]\s*$/,'').trim();return w.slice(0,80);}
- const cacheId=info=>norm(workName(info));
+ // 5.17.0: a webtoon and its source novel often share a title, so novels are kept apart.
+ const cacheId=info=>norm(workName(info))+(info?.kind==='novel'?'#novel':'');
  async function cache(){const v=(await store('get',[CKEY]))?.[CKEY];return v&&typeof v==='object'?v:{};}
  async function cached(info){return (await cache())[cacheId(info)]||null;}
- async function putCache(info,patch){const all=await cache(),id=cacheId(info);if(!id)return;const prev=all[id]||{};const next={...prev,...patch,name:workName(info),at:Date.now()};delete next.chat;all[id]=next;
+ async function putCache(info,patch){const all=await cache(),id=cacheId(info);if(!id)return;const prev=all[id]||{};const next={...prev,...patch,name:workName(info),kind:info?.kind||patch.kind||prev.kind||'',at:Date.now()};delete next.chat;all[id]=next;
   const keep=Object.entries(all).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,60);await store('set',{[CKEY]:Object.fromEntries(keep)});}
  async function recent(){return Object.values(await cache()).filter(v=>v.mode==='free'&&v.card?.found).sort((a,b)=>b.at-a.at).slice(0,12);}
  // The API key and AI settings of 5.11 to 5.14 are no longer used: remove them so no key stays on the device.

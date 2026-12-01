@@ -42,7 +42,9 @@ var ClarityReader41=(()=>{'use strict';
   const meta=n=>clean(d.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content).slice(0,240);
   const heads=[...d.querySelectorAll('h1,h2,h3')].map(e=>clean(e.textContent)).filter(t=>t&&t.length<=80).slice(0,4);
   let s=split595(title);if(!s.episode)for(const t of [meta('og:title'),...heads]){const x=split595(t);if(x.episode){s={work:s.work||x.work,episode:x.episode};break;}}
-  return {title,work:s.work,episode:s.episode,og:meta('og:title'),heads,desc:meta('og:description')||meta('description')};}
+  // 5.17.0: novel sites (북토끼 and the like) and novel pages; anything else is looked up as a comic first.
+  const kind=/book|novel|노벨|소설/i.test(location.hostname+' '+location.pathname+' '+title+' '+meta('og:type'))?'novel':'';
+  return {title,work:s.work,episode:s.episode,kind,og:meta('og:title'),heads,desc:meta('og:description')||meta('description')};}
  async function clearBookmarks(){await storage('set',{[BKEY]:[]});}
  async function removeBookmark(id){const list=await bookmarks();await storage('set',{[BKEY]:list.filter(b=>b.id!==id)});}
  async function bookmarkTarget(b){const u=url(b.url);if(!u)return b.url;const f=family(b.url);if(!f)return b.url;try{const idx=(await storage('get',['clarityFamily56:'+f]))?.['clarityFamily56:'+f]?.origins||{};let best=u.origin,bt=-1;for(const [o,t] of Object.entries(idx))if(t>bt&&url(o+'/')){best=o;bt=t;}return best===u.origin?b.url:best+u.pathname+u.search;}catch{return b.url;}}

@@ -107,3 +107,9 @@ main{padding:10px 16px;display:flex;flex-direction:column;gap:18px}
 .ranklist .ph{height:62px;border-radius:12px;background:linear-gradient(90deg,var(--card) 0,var(--card2) 50%,var(--card) 100%);background-size:200% 100%;animation:sh 1.4s linear infinite;width:100%}
 .more{width:100%;margin-top:10px}
 @media (max-width:360px){.rankbar{flex-direction:column;align-items:stretch}.seg{justify-content:space-between}}
+/* 5.17.0: kinds */
+.kinds{display:grid;grid-template-columns:repeat(4,1fr);padding:3px}
+.kinds button{white-space:nowrap}
+.kinds button{padding:9px 0;font-size:14px}
+.other{width:100%;margin-top:-8px}
+.chip.kind{background:var(--accent);color:var(--accent-text);font-weight:600}

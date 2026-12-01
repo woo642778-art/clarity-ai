@@ -20,6 +20,7 @@
   </div>
  </section>
  <a class="official" hidden id="official" rel="noreferrer" target="_blank"></a>
+ <button class="btn other" hidden id="other" type="button"></button>
 
  <section class="block" hidden id="ratingBlock"><h3>평점</h3><div class="ratings" id="ratings"></div><p class="sum" id="ratingSum"></p></section>
  <section class="block" hidden id="factsBlock"><h3>작품 정보</h3><dl class="facts" id="facts"></dl></section>
@@ -33,7 +34,8 @@
  <section class="block" hidden id="pickBlock"><h3>혹시 이 작품인가요?</h3><div class="pick" id="pick"></div></section>
  <section class="error" hidden id="error"><p id="errorText"></p><button class="btn" id="retry" type="button">다시 시도</button></section>
 
- <section class="block" hidden id="fresh"><h3>요즘 뜨는 신작</h3><p class="from">최근 1년 안에 시작한 한국 작품 중 요즘 관심이 몰리는 순서 (AniList)</p><div class="freshRow" id="freshRow"></div></section>
+ <div class="seg kinds" hidden id="kindSeg" role="radiogroup" aria-label="종류"></div>
+ <section class="block" hidden id="fresh"><h3>요즘 뜨는 신작</h3><p class="from" id="freshNote"></p><div class="freshRow" id="freshRow"></div></section>
  <section class="block" hidden id="rank"><h3>장르별 순위</h3>
   <div class="cats" id="cats" role="tablist" aria-label="장르"></div>
   <div class="rankbar"><div class="seg" id="rankSort" role="radiogroup" aria-label="정렬"></div><div class="seg small" id="rankStatus" role="radiogroup" aria-label="연재 상태"></div></div>
