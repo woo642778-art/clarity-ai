@@ -11,7 +11,7 @@
  const show=(id,v)=>{$(id).hidden=!v;};
  const bg=(node,url,color)=>{node.style.backgroundImage=url?`url("${String(url).replace(/"/g,'%22')}")`:'';node.style.backgroundColor=color||'';};
  const WORK=['hero','official','ratingBlock','factsBlock','synopsisBlock','similarBlock','sourcesBlock'];
- function clearView(){for(const id of [...WORK,'results','pickBlock','error','fresh','recent','live','skeleton'])show(id,false);}
+ function clearView(){for(const id of [...WORK,'results','pickBlock','error','fresh','rank','recent','live','skeleton'])show(id,false);}
  const working=t=>{clearView();show('live',true);show('skeleton',true);$('liveText').textContent=t;};
 
  /* ---------- work ---------- */
@@ -55,13 +55,32 @@
 
  /* ---------- home ---------- */
  function card(f){const b=el('button','fw');b.type='button';const i=el('i');bg(i,f.cover,f.color);if(f.score)i.append(el('em','',f.score));b.append(i,el('b','',f.title),el('span','',f.meta||''));b.onclick=()=>lookup(f.title);return b;}
- function row(r){const b=el('button','res');b.type='button';const i=el('i');bg(i,r.cover,r.color);const d=el('div');d.append(el('b','',r.title),el('small','',r.meta||''));b.append(i,d);if(r.score)b.append(el('em','',r.score));b.onclick=()=>lookup(r.title);return b;}
+ function row(r,no){const b=el('button','res');b.type='button';if(no)b.append(el('span','no',String(no)));const i=el('i');bg(i,r.cover,r.color);const d=el('div');d.append(el('b','',r.title),el('small','',r.meta||''));b.append(i,d);if(r.score)b.append(el('em','',r.score));b.onclick=()=>lookup(r.title);return b;}
  async function home(){view='home';entry=null;clearView();show('goHome',false);show('recent',true);
   const list=await S.recent(),box=$('recentList');box.textContent='';show('recentEmpty',!list.length);
   for(const r of list){const c=r.card;box.append(row({title:c.title||r.name,cover:r.anilist?.cover,color:r.anilist?.color,score:c.ratings?.[0]?.score||'',meta:[c.platform,c.status].filter(Boolean).join(' · ')}));}
+  loadRank(true);
   const fr=$('freshRow');show('fresh',true);if(!fr.children.length)for(let i=0;i<4;i++){const s=el('div','fw');s.append(el('i'));fr.append(s);}
   try{const items=await F.fresh();if(view!=='home')return;fr.textContent='';for(const f of items)fr.append(card({...f,score:Number.isFinite(f.score)?(f.score/10).toFixed(1):'',meta:[f.genre,f.start&&f.start+' 시작'].filter(Boolean).join(' · ')}));show('fresh',items.length>0);}
   catch{if(view==='home')show('fresh',false);}}
+
+ /* ---------- 장르별 순위 (5.16.0) ---------- */
+ const pref=(k,d)=>{try{return localStorage.getItem('clarity516.'+k)||d;}catch{return d;}};const setPref=(k,v)=>{try{localStorage.setItem('clarity516.'+k,v);}catch{}};
+ const rk={cat:pref('cat','all'),sort:pref('sort','popular'),status:pref('status',''),page:1,ctrl:null,seen:new Set()};
+ const STATUSES=[['','전체'],['RELEASING','연재 중'],['FINISHED','완결']];
+ function rankControls(){const cats=$('cats');if(!cats.children.length){for(const c of F.CATS){const b=el('button','',c.label);b.type='button';b.setAttribute('role','tab');b.dataset.id=c.id;b.onclick=()=>{rk.cat=c.id;setPref('cat',c.id);loadRank(true);};cats.append(b);}
+   const so=$('rankSort');for(const [id,s] of Object.entries(F.SORTS)){const b=el('button','',s.label);b.type='button';b.setAttribute('role','radio');b.dataset.id=id;b.onclick=()=>{rk.sort=id;setPref('sort',id);loadRank(true);};so.append(b);}
+   const st=$('rankStatus');for(const [id,label] of STATUSES){const b=el('button','',label);b.type='button';b.setAttribute('role','radio');b.dataset.id=id;b.onclick=()=>{rk.status=id;setPref('status',id);loadRank(true);};st.append(b);}}
+  for(const b of $('cats').children)b.setAttribute('aria-selected',String(b.dataset.id===rk.cat));for(const b of $('rankSort').children)b.setAttribute('aria-checked',String(b.dataset.id===rk.sort));for(const b of $('rankStatus').children)b.setAttribute('aria-checked',String(b.dataset.id===rk.status));}
+ async function loadRank(reset){show('rank',true);rankControls();const list=$('rankList');
+  if(reset){rk.page=1;rk.seen=new Set();list.textContent='';for(let i=0;i<5;i++){const li=el('li');li.append(el('div','ph'));list.append(li);}const sel=[...$('cats').children].find(b=>b.dataset.id===rk.cat);/* scroll only the chip row, never the page */if(sel){const c=$('cats');c.scrollLeft=Math.max(0,sel.offsetLeft-c.offsetLeft-(c.clientWidth-sel.offsetWidth)/2);}}
+  rk.ctrl?.abort();const mine=rk.ctrl=new AbortController();$('rankMore').hidden=true;$('rankNote').textContent='';
+  try{const r=await F.ranking(rk.cat,rk.sort,rk.status,rk.page,mine.signal);if(mine!==rk.ctrl||view!=='home')return;if(reset)list.textContent='';
+   for(const it of r.items){if(rk.seen.has(it.title))continue;rk.seen.add(it.title);const li=el('li');li.append(row({...it,score:Number.isFinite(it.score)?(it.score/10).toFixed(1):'',meta:[it.genre,it.status,it.year&&it.year+'년',rk.sort==='popular'&&it.popularity?'관심 '+Number(it.popularity).toLocaleString('ko-KR')+'명':''].filter(Boolean).join(' · ')},rk.seen.size));list.append(li);}
+   if(!list.children.length)list.append(el('li','empty','이 조건에 맞는 작품이 없습니다.'));
+   $('rankMore').hidden=!r.more||rk.seen.size>=100;$('rankNote').textContent=rk.sort==='score'?'AniList 평점순 (관심 등록 1,000명 이상인 작품만)':rk.sort==='trend'?'AniList에서 요즘 관심이 몰리는 순서':'AniList 관심 등록 수 순서';}
+  catch(e){if(e?.name==='AbortError'||mine!==rk.ctrl)return;if(reset)list.textContent='';list.append(el('li','empty','순위를 불러오지 못했습니다. 인터넷 연결이나 DNS 차단 앱을 확인하세요.'));}}
+ $('rankMore').onclick=()=>{rk.page++;loadRank(false);};
 
  /* ---------- search ---------- */
  async function search(q){q=String(q||'').trim();if(!q){if(view==='search')restore();return;}

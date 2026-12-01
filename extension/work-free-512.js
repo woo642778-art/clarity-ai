@@ -4,7 +4,7 @@
    found in Kitsu or Wikipedia is searched on AniList again. MangaUpdates refuses requests that carry an Origin header and MangaDex
    puts browsers through a bot check, so neither can be used from an extension. A work is shown only when one of its titles
    matches the cleaned work name exactly or closely (one contains the other); otherwise the closest titles are offered to pick
-   from. Also: title search for the search box, the trending new works list and the one-line rating summary. */
+   from. Also: title search for the search box, the trending new works list, rankings by genre and the one-line rating summary. */
 var ClarityWorkFree=(()=>{'use strict';
  const norm=t=>String(t||'').toLowerCase().normalize('NFKC').replace(/\((?:소설|novel|웹툰|webtoon|만화|manhwa)\)/g,'').replace(/(?:\s|^)(?:완결|최신화|무료|웹툰)$/,'').replace(/[\s\-–—:|·.,!?'"“”‘’()[\]{}<>~]/g,'');
  const STATUS={RELEASING:'연재 중',FINISHED:'완결',HIATUS:'휴재',NOT_YET_RELEASED:'연재 예정',CANCELLED:'연재 중단'};
@@ -123,6 +123,48 @@ var ClarityWorkFree=(()=>{'use strict';
   // Korean works first, then exact title matches, keeping each source's own relevance order otherwise.
   const n=norm(q);return out.map((x,i)=>({x,i,r:(x.kr?0:2)+(x.titles.some(t=>norm(t)===n)?0:1)+(x.novel?3:0)})).sort((a,b)=>a.r-b.r||a.i-b.i).map(o=>o.x).slice(0,20);}
 
+ /* ---------- 장르별 순위 (5.16.0) ----------
+    Korean works on AniList (no adult works, no novels). genre_in and tag_in require every listed value, so a category that means
+    "any of these tags" (회귀·환생) runs one query per tag and merges them. Tags count only when AniList voters rank them
+    60 % or more for the work, so a passing mention does not put a work in the category. 평점 needs at least 1,000 interested
+    readers, so a handful of votes cannot top the list. */
+ const CATS=[
+  {id:'all',label:'전체'},
+  {id:'fantasy',label:'판타지',g:['Fantasy'],gn:['Romance']},
+  {id:'rofan',label:'로판',g:['Romance','Fantasy']},
+  {id:'urban',label:'현판',t:['Urban Fantasy']},
+  {id:'murim',label:'무협',t:['Wuxia']},
+  {id:'regress',label:'회귀·환생',any:['Reincarnation','Time Loop','Age Regression']},
+  {id:'dungeon',label:'헌터·던전',t:['Dungeon']},
+  {id:'game',label:'게임',t:['Video Games']},
+  {id:'villainess',label:'악녀',t:['Villainess']},
+  {id:'romance',label:'로맨스',g:['Romance'],gn:['Fantasy']},
+  {id:'action',label:'액션',g:['Action']},
+  {id:'drama',label:'드라마',g:['Drama']},
+  {id:'thriller',label:'스릴러',g:['Thriller']},
+  {id:'horror',label:'공포',g:['Horror']},
+  {id:'mystery',label:'미스터리',g:['Mystery']},
+  {id:'comedy',label:'코미디',g:['Comedy']},
+  {id:'daily',label:'일상',g:['Slice of Life']},
+  {id:'school',label:'학원',t:['School']},
+  {id:'fight',label:'일진·싸움',t:['Delinquents']},
+  {id:'sports',label:'스포츠',g:['Sports']},
+  {id:'apoc',label:'아포칼립스',t:['Post-Apocalyptic']},
+  {id:'bl',label:'BL',t:["Boys' Love"]},
+  {id:'gl',label:'GL',t:['Yuri']}];
+ const SORTS={popular:{label:'인기',sort:['POPULARITY_DESC'],key:'popularity'},score:{label:'평점',sort:['SCORE_DESC','POPULARITY_DESC'],key:'score',minPop:1000},trend:{label:'요즘 뜨는',sort:['TRENDING_DESC','POPULARITY_DESC'],key:'trending'}};
+ const RQ=`query($page:Int,$g:[String],$gn:[String],$t:[String],$sort:[MediaSort],$status:MediaStatus,$minPop:Int){Page(page:$page,perPage:20){pageInfo{hasNextPage} media(type:MANGA,countryOfOrigin:KR,isAdult:false,format_in:[MANGA,ONE_SHOT],genre_in:$g,genre_not_in:$gn,tag_in:$t,minimumTagRank:60,status:$status,popularity_greater:$minPop,sort:$sort){id title{native english} coverImage{large color} averageScore meanScore popularity trending startDate{year} status genres}}}`;
+ async function rankPage(vars,signal){const j=await json('https://graphql.anilist.co',{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({query:RQ,variables:vars})},signal);
+  if(j?.errors?.length)throw Error('AniList '+(j.errors[0]?.message||'error'));return j?.data?.Page||{media:[],pageInfo:{}};}
+ async function ranking(catId,sortId,status,page,signal){const cat=CATS.find(c=>c.id===catId)||CATS[0],so=SORTS[sortId]||SORTS.popular;page=Math.max(1,page|0);
+  const key=`clarity516.rank.${cat.id}.${sortId}.${status||'any'}.${page}`;try{const c=JSON.parse(localStorage.getItem(key)||'null');if(c&&Date.now()-c.at<6*3600e3)return c.v;}catch{}
+  const base={page,sort:so.sort,status:status||undefined,minPop:so.minPop,g:cat.g,gn:cat.gn};
+  const pages=await Promise.all((cat.any?cat.any.map(t=>({...base,t:[t]})):[{...base,t:cat.t}]).map(v=>rankPage(v,signal)));
+  const seen=new Set(),items=[];for(const pg of pages)for(const m of pg.media||[]){if(!m.title?.native||seen.has(m.id))continue;seen.add(m.id);items.push(m);}
+  const val=m=>so.key==='score'?(Number.isFinite(m.averageScore)?m.averageScore:m.meanScore||0):m[so.key]||0;if(cat.any)items.sort((a,b)=>val(b)-val(a)||(b.popularity||0)-(a.popularity||0));
+  const v={more:pages.some(x=>x.pageInfo?.hasNextPage),items:items.slice(0,cat.any?20:items.length).map(m=>({title:m.title.native,cover:m.coverImage?.large||'',color:m.coverImage?.color||'',score:Number.isFinite(m.averageScore)?m.averageScore:m.meanScore,popularity:m.popularity||0,year:m.startDate?.year||'',status:STATUS[m.status]||'',genre:(m.genres||[]).slice(0,2).map(g=>GENRE[g]||g).join(' · ')}))};
+  try{localStorage.setItem(key,JSON.stringify({at:Date.now(),v}));}catch{}return v;}
+
  /* ---------- 요즘 뜨는 신작 (5.14.0) ---------- */
  const FQ=`query($since:FuzzyDateInt){Page(perPage:18){media(type:MANGA,countryOfOrigin:KR,isAdult:false,startDate_greater:$since,sort:[TRENDING_DESC,POPULARITY_DESC]){id siteUrl title{native english} coverImage{large color} averageScore meanScore popularity startDate{year month} genres status}}}`;
  async function fresh(signal){const key='clarity514.fresh';try{const c=JSON.parse(localStorage.getItem(key)||'null');if(c&&Date.now()-c.at<6*3600e3&&Array.isArray(c.list))return c.list;}catch{}
@@ -131,5 +173,5 @@ var ClarityWorkFree=(()=>{'use strict';
   const list=(j?.data?.Page?.media||[]).filter(m=>m.title?.native).map(m=>({title:m.title.native,url:m.siteUrl,cover:m.coverImage?.large||'',color:m.coverImage?.color||'',score:Number.isFinite(m.averageScore)?m.averageScore:m.meanScore,popularity:m.popularity,start:m.startDate?.year?`${m.startDate.year}.${m.startDate.month||''}`:'',genre:(m.genres||[]).slice(0,2).map(g=>GENRE[g]||g).join(' · '),status:STATUS[m.status]||''}));
   try{localStorage.setItem(key,JSON.stringify({at:Date.now(),list}));}catch{}return list;}
 
- return {profile,fresh,search,ratingSummary,norm};
+ return {profile,fresh,search,ranking,CATS,SORTS,ratingSummary,norm};
 })();

@@ -34,6 +34,13 @@
  <section class="error" hidden id="error"><p id="errorText"></p><button class="btn" id="retry" type="button">다시 시도</button></section>
 
  <section class="block" hidden id="fresh"><h3>요즘 뜨는 신작</h3><p class="from">최근 1년 안에 시작한 한국 작품 중 요즘 관심이 몰리는 순서 (AniList)</p><div class="freshRow" id="freshRow"></div></section>
+ <section class="block" hidden id="rank"><h3>장르별 순위</h3>
+  <div class="cats" id="cats" role="tablist" aria-label="장르"></div>
+  <div class="rankbar"><div class="seg" id="rankSort" role="radiogroup" aria-label="정렬"></div><div class="seg small" id="rankStatus" role="radiogroup" aria-label="연재 상태"></div></div>
+  <ol class="ranklist" id="rankList"></ol>
+  <p class="from" id="rankNote"></p>
+  <button class="btn more" hidden id="rankMore" type="button">더 보기</button>
+ </section>
  <section class="block" hidden id="recent"><h3>최근 본 작품</h3><div class="recentList" id="recentList"></div><p class="empty" id="recentEmpty">읽는 중에 Clarity 패널이나 조용한 화면에서 <b>작품 정보</b>를 누르면 여기에 쌓입니다.</p></section>
 </main>
 <p class="toast" hidden id="toast" role="status"></p>

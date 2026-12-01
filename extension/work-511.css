@@ -89,3 +89,21 @@ main{padding:10px 16px;display:flex;flex-direction:column;gap:18px}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(30,30,34,.95);color:#fff;border-radius:20px;padding:10px 16px;font-size:13px;margin:0;max-width:86vw;text-align:center;z-index:5}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .simc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:80px;justify-content:flex-start}
+/* 5.16.0: rankings by genre */
+.cats{display:flex;gap:6px;overflow-x:auto;margin:0 -16px 10px;padding:0 16px 2px;scrollbar-width:none;scroll-padding:0 16px}
+.cats::-webkit-scrollbar{display:none}
+.cats button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 13px;font-size:14px;cursor:pointer;white-space:nowrap}
+.cats button[aria-selected=true]{background:var(--accent);color:var(--accent-text);border-color:transparent;font-weight:600}
+.rankbar{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.seg{display:flex;background:var(--chip);border-radius:10px;padding:2px;gap:2px}
+.seg button{border:0;background:none;border-radius:8px;padding:6px 10px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.seg button[aria-checked=true]{background:var(--card2);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.seg.small button{padding:6px 8px;font-size:12px}
+.ranklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ranklist li{display:flex}
+.ranklist .res{gap:10px}
+.ranklist .no{flex:none;width:22px;text-align:center;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
+.ranklist li:nth-child(-n+3) .no{color:var(--gold)}
+.ranklist .ph{height:62px;border-radius:12px;background:linear-gradient(90deg,var(--card) 0,var(--card2) 50%,var(--card) 100%);background-size:200% 100%;animation:sh 1.4s linear infinite;width:100%}
+.more{width:100%;margin-top:10px}
+@media (max-width:360px){.rankbar{flex-direction:column;align-items:stretch}.seg{justify-content:space-between}}
