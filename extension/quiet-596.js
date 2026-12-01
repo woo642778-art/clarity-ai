@@ -1,0 +1,141 @@
+/* Clarity 5.9.6: quiet view. On reader sites (and sites Clarity judged harmful) it removes the site's branding, menus, ads and
+   badges. A chapter shows only its pictures, with glass controls on a tap: previous and next chapter (the site's own buttons
+   are pressed, so they really work), auto-scroll, brightness and progress. The site's home page is replaced by a quiet library:
+   continue reading, bookmarks and the site's own search. The tab title and icon become neutral. Off by default (panel switch). */
+(()=>{'use strict';
+ if(window!==top||!/^https?:$/.test(location.protocol)||globalThis.__clarityQuiet596)return;globalThis.__clarityQuiet596=true;
+ const R=globalThis.ClarityReader41,api=globalThis.browser||globalThis.chrome;if(!R||!api?.storage?.local)return;
+ const store=(m,a)=>new Promise(res=>{try{const s=api.storage.local,r=globalThis.browser?s[m](a):s[m](a,v=>{void api.runtime?.lastError;res(v);});if(r?.then)r.then(res,()=>res(null));}catch{res(null);}});
+ let on=false,mode='',host=null,root=null,style=null,dim=null,titleTimer=0,auto=0,autoLast=0,hideT=0,speed=40,bright=0,observer=null;
+ const NAV={next:/(?:다음\s*(?:화|회|편|장)|다음화|next\s*(?:chapter|episode|ep)?|›|»|▶)/i,prev:/(?:이전\s*(?:화|회|편|장)|이전화|prev(?:ious)?\s*(?:chapter|episode|ep)?|‹|«|◀)/i,list:/(?:목록|회차\s*목록|전체\s*회차|list|episodes?)/i};
+
+ async function wanted(){const v=(await store('get',['settings','clarityRisky570']))||{};if(v.settings?.quiet596!==true||v.settings?.enabled===false)return false;
+  const G=globalThis.ClarityGuard;const site=G?.webtoon?.(new URL(location.href))||R.reader(location.href)||!!v.clarityRisky570?.[location.hostname];return !!site;}
+ function comicImages(){return [...document.images].filter(i=>{if(i.closest('[data-cq-host],[data-clarity-layer]'))return false;const r=i.getBoundingClientRect(),w=i.naturalWidth||r.width,h=i.naturalHeight||r.height;return r.width>=innerWidth*.55&&w>0&&h/w>=.9;});}
+ function isChapter(){const a=comicImages();if(a.length<3)return false;const total=a.reduce((s,i)=>s+i.getBoundingClientRect().height,0);return total>innerHeight*2.2&&!R.landing(location.href);}
+ function lca(list){let path=[];for(let n=list[0];n;n=n.parentElement)path.push(n);for(const el of list.slice(1)){path=path.filter(p=>p.contains(el));}return path[0]||document.body;}
+ function navEl(kind){const re=NAV[kind],els=[...document.querySelectorAll('a[href],button,[role=button],[onclick],a[rel]')].filter(e=>!e.closest('[data-cq-host]'));
+  const rel=els.find(e=>(e.getAttribute('rel')||'').toLowerCase()===kind);if(rel)return rel;
+  const score=e=>{const t=[(e.textContent||'').trim().slice(0,30),e.getAttribute('aria-label'),e.getAttribute('title'),e.id,typeof e.className==='string'?e.className:''].filter(Boolean).join(' ');if(!re.test(t))return -1;if(kind!=='list'&&/(?:목록|list)/i.test(t))return -1;const h=e.getAttribute('href')||'';if(/^#?$/.test(h)&&!e.getAttribute('onclick')&&e.tagName==='A')return 0;if(h&&R.page(new URL(h,location.href).href)===R.page(location.href))return -1;return (e.textContent||'').trim().length<=12?3:1;};
+  let best=null,bs=0;for(const e of els){const s=score(e);if(s>bs){bs=s;best=e;}}return best;}
+ function press(kind){const el=navEl(kind);if(!el){toast(kind==='next'?'다음화가 없습니다':kind==='prev'?'이전화가 없습니다':'목록을 찾지 못했습니다');return;}stopAuto();el.click();}
+
+ /* ---------------- shared visual language ---------------- */
+ const CSS=`:host{all:initial}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+ .ui{position:fixed;inset:0;pointer-events:none;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Apple SD Gothic Neo",system-ui,sans-serif;color:#f2f2f2;-webkit-font-smoothing:antialiased}
+ .glass{background:linear-gradient(180deg,rgba(38,38,42,.62),rgba(18,18,22,.58));border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 40px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(22px) saturate(1.2);backdrop-filter:blur(22px) saturate(1.2)}
+ .chip{display:inline-flex;align-items:center;height:30px;padding:0 14px;border-radius:999px;font-size:12px;letter-spacing:.01em;color:rgba(255,255,255,.82)}
+ .pill{display:flex;align-items:center;gap:14px;height:54px;padding:0 20px;border-radius:999px;font-size:14px;color:rgba(255,255,255,.88)}
+ .pill .k{min-width:62px;font-weight:400}.pill .v{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.9)}
+ .track{position:relative;flex:1;height:30px;display:flex;align-items:center;justify-content:space-between;touch-action:none;cursor:pointer}
+ .track i{width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,.26)}
+ .track b{position:absolute;top:6px;width:2px;height:18px;border-radius:1px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.55);transform:translateX(-1px)}
+ .round{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);background:rgba(40,40,44,.6);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;cursor:pointer}
+ .round:disabled{opacity:.35}.round svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ .main{width:76px;height:76px;background:#f4f4f4;color:#111;border:0;box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 0 6px rgba(255,255,255,.04)}.main svg{width:22px;height:22px;stroke-width:1.8}
+ .dock{display:flex;align-items:center;gap:14px;padding:6px;border-radius:999px}
+ button{font:inherit}
+ .fade{transition:opacity .35s ease,transform .35s ease}.hide{opacity:0;transform:translateY(8px);pointer-events:none!important}
+ .toast{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);padding:10px 16px;border-radius:999px;font-size:13px;pointer-events:none}`;
+ const ICON={prev:'<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',next:'<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',play:'<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>',list:'<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>'};
+ function mount(){host=document.createElement('div');host.setAttribute('data-cq-host','');host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;z-index:2147483640!important;pointer-events:none!important;';root=host.attachShadow({mode:'closed'});const st=document.createElement('style');st.textContent=CSS;root.append(st);document.documentElement.append(host);
+  for(const t of ['click','touchstart','touchend','mousedown','mouseup','pointerdown','pointerup'])host.addEventListener(t,e=>{e.stopPropagation();},{passive:true});}
+ function toast(t){if(!root)return;let el=root.querySelector('.toast');if(!el){el=document.createElement('div');el.className='toast glass';root.append(el);}el.textContent=t;el.style.opacity='1';clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.opacity='0',1800);}
+ function dots(n){return Array.from({length:n},()=>'<i></i>').join('');}
+ function slider(el,value,set){const tr=el.querySelector('.track'),b=tr.querySelector('b');const put=v=>{b.style.left=v+'%';};put(value);
+  const at=e=>{const r=tr.getBoundingClientRect(),x=(e.touches?e.touches[0].clientX:e.clientX);return Math.max(0,Math.min(100,Math.round((x-r.left)/r.width*100)));};
+  const move=e=>{const v=at(e);put(v);set(v);if(e.cancelable)e.preventDefault();};tr.addEventListener('pointerdown',e=>{tr.setPointerCapture?.(e.pointerId);move(e);});tr.addEventListener('pointermove',e=>{if(e.buttons||e.pressure)move(e);});}
+ function neutralTab(){/* the site's real title stays available to reading history and bookmarks */const set=()=>{if(document.title!=='읽기'){globalThis.__cqTitle596=document.title;document.title='읽기';}};set();clearInterval(titleTimer);titleTimer=setInterval(set,1500);
+  for(const l of document.querySelectorAll('link[rel~="icon"],link[rel="apple-touch-icon"]'))l.setAttribute('data-cq-icon',l.getAttribute('href')||''),l.href='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#2a2a2e"/></svg>');}
+
+ /* ---------------- chapter ---------------- */
+ function chapter(){mode='chapter';const imgs=comicImages(),box=lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');
+  if(isolate){for(let n=box.parentElement;n&&n!==document.documentElement;n=n.parentElement)n.setAttribute('data-cq-path','');box.setAttribute('data-cq-root','');}
+  style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent=`html.clarity-quiet,html.clarity-quiet body{background:#08080a!important;margin:0!important;padding:0!important}
+  html.clarity-quiet [data-cq-path]>:not([data-cq-path]):not([data-cq-root]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
+  html.clarity-quiet body>:not([data-cq-path]):not([data-cq-root]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
+  html.clarity-quiet [data-cq-path]{margin:0!important;padding:0!important;border:0!important;background:#08080a!important;max-width:none!important;width:auto!important;box-shadow:none!important;position:static!important;transform:none!important}
+  html.clarity-quiet [data-cq-root]{margin:0 auto!important;padding:0!important;max-width:100%!important;background:#08080a!important;border:0!important}
+  html.clarity-quiet [data-cq-root] img{max-width:100%!important;height:auto!important}`;document.head.append(style);
+  mount();neutralTab();
+  const work=(globalThis.__cqTitle596||document.title||'').replace(/\s+/g,' '),parts=R.split595?R.split595(work):{work,episode:''};
+  const ui=document.createElement('div');ui.className='ui';ui.innerHTML=`
+   <div class="dim" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s"></div>
+   <div class="scrim fade hide" style="position:fixed;left:0;right:0;bottom:0;height:78vh;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62) 30%,rgba(0,0,0,.86));pointer-events:none"></div>
+   <div class="rail fade" style="position:fixed;right:18px;top:18vh;bottom:18vh;width:24px;display:flex;flex-direction:column;align-items:center;white-space:nowrap;justify-content:space-between;font-size:11px;color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums;text-shadow:0 1px 4px rgba(0,0,0,.8)">
+    <span class="pct">0%</span><div style="position:relative;flex:1;width:1px;margin:10px 0;background:rgba(255,255,255,.18)"><div class="fill" style="position:absolute;left:-1px;top:0;width:3px;height:0;border-radius:2px;background:#fff;box-shadow:0 0 12px rgba(255,255,255,.6)"></div></div><span class="ep"></span></div>
+   <div class="panel fade hide" style="position:fixed;left:22px;right:56px;bottom:calc(150px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;pointer-events:auto">
+    <div><button class="chip glass list" type="button" style="border:0;cursor:pointer">${ICON.list.replace('<svg','<svg style="width:14px;height:14px;margin-right:6px;stroke:currentColor;fill:none;stroke-width:1.6"')}목록</button></div>
+    <div class="title" style="font-size:30px;font-weight:300;letter-spacing:-.01em;line-height:1.15;margin-top:4px;word-break:keep-all;text-shadow:0 2px 14px rgba(0,0,0,.6)"></div>
+    <div class="sub" style="font-size:12px;color:rgba(255,255,255,.55);margin:-4px 0 6px;letter-spacing:.04em"></div>
+    <div class="pill glass sp"><span class="k">자동 스크롤</span><div class="track">${dots(9)}<b></b></div><span class="v">40</span></div>
+    <div class="pill glass br"><span class="k" style="border-left:1px solid rgba(255,255,255,.5);padding-left:8px;min-width:54px">밝기</span><div class="track">${dots(9)}<b></b></div><span class="v">밝게</span></div>
+   </div>
+   <div class="dockwrap fade hide" style="position:fixed;left:0;right:0;bottom:calc(36px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:auto">
+    <div class="dock glass"><button class="round prev" type="button" aria-label="이전화">${ICON.prev}</button><button class="round main play" type="button" aria-label="자동 스크롤">${ICON.play}</button><button class="round next" type="button" aria-label="다음화">${ICON.next}</button></div></div>`;
+  root.append(ui);dim=ui.querySelector('.dim');ui.querySelector('.title').textContent=parts.work||'읽는 중';ui.querySelector('.sub').textContent=(parts.episode||'')+'';ui.querySelector('.ep').textContent=parts.episode||'';
+  const panel=ui.querySelector('.panel'),dock=ui.querySelector('.dockwrap'),scrim=ui.querySelector('.scrim'),show=v=>{scrim.classList.toggle('hide',!v);if(v){ui.querySelector('.prev').disabled=!navEl('prev');ui.querySelector('.next').disabled=!navEl('next');}panel.classList.toggle('hide',!v);dock.classList.toggle('hide',!v);clearTimeout(hideT);if(v)hideT=setTimeout(()=>{if(!auto)show(false);},4500);};
+  ui.querySelector('.prev').disabled=!navEl('prev');ui.querySelector('.next').disabled=!navEl('next');
+  ui.querySelector('.prev').onclick=()=>press('prev');ui.querySelector('.next').onclick=()=>press('next');ui.querySelector('.list').onclick=()=>press('list');
+  const play=ui.querySelector('.play');play.onclick=()=>{if(auto)stopAuto();else startAuto();play.innerHTML=auto?ICON.pause:ICON.play;show(true);};
+  slider(ui.querySelector('.sp'),speed,v=>{speed=Math.max(1,v);ui.querySelector('.sp .v').textContent=speed;save();show(true);});
+  const brLabel=v=>v<20?'밝게':v<55?'보통':v<85?'어둡게':'야간';slider(ui.querySelector('.br'),bright,v=>{bright=v;dim.style.opacity=String(v/100*.6);ui.querySelector('.br .v').textContent=brLabel(v);save();show(true);});
+  ui.querySelector('.sp .v').textContent=speed;ui.querySelector('.br .v').textContent=brLabel(bright);dim.style.opacity=String(bright/100*.6);
+  // A tap on the pictures (not a drag, not a link) shows the controls.
+  let sx=0,sy=0,st=0;document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=performance.now();if(auto)stopAuto(true);},{passive:true,capture:true});
+  document.addEventListener('click',e=>{if(!on||e.target.closest?.('[data-cq-host]'))return;if(e.target.closest?.('a[href],button,input,select,textarea'))return;show(panel.classList.contains('hide'));},true);
+  const rail=ui.querySelector('.rail'),fill=ui.querySelector('.fill'),pct=ui.querySelector('.pct');const upd=()=>{const m=Math.max(1,document.documentElement.scrollHeight-innerHeight),p=Math.max(0,Math.min(1,scrollY/m));fill.style.height=(p*100)+'%';pct.textContent=Math.round(p*100)+'%';};
+  addEventListener('scroll',upd,{passive:true});upd();
+  function startAuto(){globalThis.__clarityStopRestore596?.();auto=requestAnimationFrame(step);autoLast=performance.now();play.innerHTML=ICON.pause;}
+  function step(t){const dt=Math.min(64,t-autoLast);autoLast=t;const pxs=18*Math.pow(1.045,speed);scrollBy(0,pxs*dt/1000);if(innerHeight+scrollY>=document.documentElement.scrollHeight-2){stopAuto();toast('끝까지 읽었습니다');return;}auto=requestAnimationFrame(step);}
+  globalThis.__cqStop=(quiet)=>{if(auto)cancelAnimationFrame(auto);auto=0;play.innerHTML=ICON.play;if(quiet)return;};
+  show(true);requestAnimationFrame(()=>requestAnimationFrame(()=>globalThis.__clarityReRestore596?.()));
+ }
+ function stopAuto(q){globalThis.__cqStop?.(q);}
+
+ /* ---------------- home / list pages ---------------- */
+ async function home(){mode='home';try{if(Date.now()-Number(sessionStorage.getItem('cq-site')||0)<300000)return;}catch{}
+  const [hist,bms]=await Promise.all([R.load(location.origin).catch(()=>({rows:[]})),R.bookmarks().catch(()=>[])]);
+  const fam=R.family(location.href),mine=bms.filter(b=>b.host===location.hostname||(fam&&b.family===fam));
+  const last=hist.rows?.[0]||null,lastBm=last&&bms.find(b=>b.url===last.url);
+  document.documentElement.classList.add('clarity-quiet-home');mount();neutralTab();
+  style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent='html.clarity-quiet-home,html.clarity-quiet-home body{overflow:hidden!important}';document.head.append(style);
+  const searchForm=[...document.querySelectorAll('form')].find(f=>f.querySelector('input[type=search],input[name=stx],input[name=q],input[name=keyword],input[name=search],input[type=text]'));
+  const backdrop=(lastBm?.thumb)||(mine.find(b=>b.thumb)?.thumb)||'';
+  const ui=document.createElement('div');ui.className='ui';ui.style.pointerEvents='auto';ui.innerHTML=`
+   <div style="position:fixed;inset:0;background:#08080a"></div>
+   ${backdrop?`<div style="position:fixed;inset:-40px;background:url('${backdrop}') center/cover;filter:blur(38px) brightness(.38) saturate(.6);transform:scale(1.1)"></div>`:''}
+   <div style="position:fixed;inset:0;background:radial-gradient(120% 80% at 20% 10%,rgba(255,255,255,.07),transparent 60%),linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,.75))"></div>
+   <div class="scroll" style="position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(28px + env(safe-area-inset-top)) 22px calc(120px + env(safe-area-inset-bottom))">
+    <span class="chip glass">내 서재</span>
+    <div style="font-size:34px;font-weight:300;letter-spacing:-.015em;margin:18px 0 6px;line-height:1.1">${last?'이어서 읽기':'오늘은 무엇을 읽을까요'}</div>
+    <div style="font-size:12px;letter-spacing:.06em;color:rgba(255,255,255,.5);margin-bottom:22px">${new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long'})}</div>
+    <div class="cont"></div>
+    ${searchForm?`<form class="pill glass srch" style="margin:14px 0 0"><span class="k" style="border-left:1px solid rgba(255,255,255,.5);padding-left:8px;min-width:0">검색</span><input placeholder="작품 이름" style="flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:15px" type="search"/></form>`:''}
+    <div style="display:flex;align-items:baseline;justify-content:space-between;margin:30px 2px 12px"><span style="font-size:18px;font-weight:400">북마크</span><span style="font-size:12px;color:rgba(255,255,255,.5)">${mine.length}개</span></div>
+    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px"></div>
+    <p class="empty" style="font-size:13px;color:rgba(255,255,255,.45);${mine.length?'display:none':''}">이 사이트의 북마크가 아직 없습니다.</p>
+   </div>
+   <div style="position:fixed;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;justify-content:center"><button class="chip glass site" type="button" style="border:0;cursor:pointer;height:40px;padding:0 18px">사이트 화면 보기</button></div>`;
+  root.append(ui);
+  const openRow=async(r,bm)=>{if(bm){const target=await R.bookmarkTarget(bm);await R.setBookmarkPending(bm,target);location.href=target;}else{const p=await R.load(location.origin);p.pending={url:r.url,at:Date.now()};await R.write(location.origin,p);location.href=r.url;}};
+  const cont=ui.querySelector('.cont');if(last){const t=R.split595?R.split595(last.title||''):{work:last.title,episode:''},pct=Math.round((last.progress||0)*100);
+   cont.innerHTML=`<div class="glass" style="display:flex;gap:14px;align-items:center;padding:12px;border-radius:26px"><div class="cv" style="width:74px;height:98px;border-radius:16px;flex:none;background:rgba(255,255,255,.06) center/cover"></div><div style="flex:1;min-width:0"><div class="w" style="font-size:17px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div class="e" style="font-size:12px;color:rgba(255,255,255,.55);margin:4px 0 10px"></div><div style="height:2px;background:rgba(255,255,255,.15);border-radius:1px"><div style="height:2px;width:${pct}%;background:#fff;border-radius:1px;box-shadow:0 0 10px rgba(255,255,255,.6)"></div></div></div><button class="round main go" type="button" aria-label="이어 읽기" style="width:58px;height:58px">${ICON.play}</button></div>`;
+   cont.querySelector('.w').textContent=t.work||'최근 회차';cont.querySelector('.e').textContent=(t.episode?t.episode+' · ':'')+pct+'%';if(lastBm?.thumb)cont.querySelector('.cv').style.backgroundImage=`url('${lastBm.thumb}')`;cont.querySelector('.go').onclick=()=>openRow(last,lastBm&&lastBm.at>=last.at?lastBm:null);}
+  const grid=ui.querySelector('.grid');for(const b of mine.slice(0,60)){const c=document.createElement('button');c.type='button';c.className='glass';c.style.cssText='border-radius:22px;padding:8px;text-align:left;color:#fff;cursor:pointer';const pct=Number.isFinite(b.progress)?Math.round(b.progress*100):null;
+   c.innerHTML=`<div style="aspect-ratio:3/4;border-radius:16px;background:rgba(255,255,255,.05) center/cover;display:flex;align-items:flex-end;justify-content:flex-end;padding:8px"><span class="chip" style="height:22px;padding:0 8px;font-size:11px;background:rgba(0,0,0,.45)">${pct===null?'—':pct+'%'}</span></div><div class="t" style="font-size:14px;margin:9px 4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div class="e" style="font-size:11px;color:rgba(255,255,255,.5);margin:0 4px 4px"></div>`;
+   if(b.thumb)c.firstElementChild.style.backgroundImage=`url('${b.thumb}')`;c.querySelector('.t').textContent=b.work||b.title;c.querySelector('.e').textContent=b.episode||b.host;c.onclick=()=>openRow(null,b);grid.append(c);}
+  ui.querySelector('.site').onclick=()=>{try{sessionStorage.setItem('cq-site',String(Date.now()));}catch{}off();};
+  const sf=ui.querySelector('.srch');if(sf)sf.onsubmit=e=>{e.preventDefault();const v=sf.querySelector('input').value.trim();if(!v)return;const inp=searchForm.querySelector('input[type=search],input[name=stx],input[name=q],input[name=keyword],input[name=search],input[type=text]');inp.value=v;if(searchForm.requestSubmit)searchForm.requestSubmit();else searchForm.submit();};
+ }
+
+ function save(){store('set',{clarityQuiet596:{speed,bright}});}
+ function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root]'))e.removeAttribute(e.hasAttribute('data-cq-root')?'data-cq-root':'data-cq-path');style?.remove();host?.remove();host=root=style=null;
+  for(const l of document.querySelectorAll('link[data-cq-icon]')){l.href=l.getAttribute('data-cq-icon');l.removeAttribute('data-cq-icon');}}
+ async function start(){if(on||!(await wanted()))return;const v=(await store('get',['clarityQuiet596']))?.clarityQuiet596;if(v){speed=Number.isFinite(v.speed)?v.speed:speed;bright=Number.isFinite(v.bright)?v.bright:bright;}
+  on=true;if(isChapter())chapter();else if(R.landing(location.href))await home();else{neutralTab();on=false;}}
+ // Chapters often finish loading their pictures after document_end: look again for a few seconds.
+ let tries=0;const tick=()=>{if(on||tries++>12)return;start().then(()=>{if(!on)setTimeout(tick,500);});};
+ api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const n=c.settings.newValue?.quiet596===true;if(!n&&on)off();else if(n&&!on){tries=0;tick();}}});
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick,{once:true});else tick();
+})();
