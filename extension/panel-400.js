@@ -1,11 +1,11 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.9.1';
+const BUILD='5.9.2';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
 const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,...ALWAYS};
 const MODES={'uhd-live':'가장 빠르게 4K로 표시합니다. 빠르게 넘겨 볼 때 좋습니다.',uhd:'스크롤을 따라가며 4K로 표시합니다. 대부분의 경우 이 설정이 좋습니다.','uhd-detail':'선과 글자를 가장 정밀하게 복원합니다. 처리가 조금 느립니다.'};
-// Modes removed from the panel in 5.9.1 map to the nearest remaining one.
+// Modes removed from the panel in 5.9.2 map to the nearest remaining one.
 const LEGACY={fast:'uhd-live',ai:'uhd',strong:'uhd'};
 let settings={...defaults},tab,busy=false,noteUntil=0,connected=false,healTried=false;
 
@@ -110,6 +110,7 @@ async function act(fn){try{await fn();}catch(e){note(e.message);}}
  $('recheckSR').onclick=()=>act(async()=>{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity501-recheck-sr'},5000);if(!r?.ok)throw Error(r?.error||'다시 처리하지 못했습니다.');note(r.count?'이미지 '+r.count+'개를 다시 처리합니다.':'지금 화면에 처리할 이미지가 없습니다.');await status();});
  $('recheck').onclick=()=>act(async()=>{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-recheck-visible'},10000);if(!r?.ok)throw Error(r?.error||'다시 검사하지 못했습니다.');note(r.count?'화면 영역 '+r.count+'개를 다시 검사합니다.':'처리할 화면 영역이 없습니다.');});
  $('captureRetry505').onclick=()=>act(async()=>{if(!tab?.url)throw Error('현재 탭을 확인할 수 없습니다.');const u=new URL(tab.url);if(!/^https?:$/.test(u.protocol))throw Error('웹페이지에서 실행하세요.');const cur=await storageCall('get',['captureSites']);await storageCall('set',{captureSites:{...cur?.captureSites,[u.origin]:true}});$('captureConsent').checked=true;const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-consent'},5000);if(!r?.allowed)throw Error('화면 기반 처리를 켜지 못했습니다.');const s=await ClarityAPI.tabMessage(tab.id,{type:'clarity506-foreground'},5000);if(!s?.ok)throw Error(s?.error||'시작 버튼을 만들지 못했습니다.');window.close();});
+ $('adReport').onclick=async()=>{const el=$('adReport'),ta=$('adReportText');el.disabled=true;try{let r;try{r=await ClarityAPI.tabMessage(tab.id,{type:'clarity592-ad-report'},5000);}catch{r=null;}const text=r?.ok?r.text:'Clarity가 이 페이지에서 실행되지 않고 있습니다 ('+(tab?.url?new URL(tab.url).host:'?')+'). 사이트 접근 권한이 이 사이트에 허용돼 있는지 확인이 필요합니다.';ta.value=text;ta.hidden=false;let copied=false;try{await navigator.clipboard.writeText(text);copied=true;}catch{try{ta.focus();ta.select();copied=document.execCommand('copy');}catch{}}note(copied?'진단 내용을 복사했습니다. 대화창에 붙여 넣어 보내 주세요.':'아래 글을 길게 눌러 전체 선택한 뒤 복사해 보내 주세요.');}finally{el.disabled=false;}};
  $('modelTest').onclick=async()=>{const el=$('modelTest'),out=$('modelTestResult');el.disabled=true;out.textContent='모델 실행 중';try{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity45-model-test'},75000);if(!r?.ok)throw Error(r?.error||'모델 확인 실패');out.textContent=`정상 · ${r.model} · ${r.backend} · 64×64 → ${r.w}×${r.h} · ${r.ms}ms`;}catch(e){out.textContent=e.message;}finally{el.disabled=false;}};
  try{[tab]=await ClarityAPI.tabs();$('host').textContent=new URL(tab.url).hostname;await consentInit();}catch(e){$('diag').textContent=e.message;}
  await status();setInterval(status,1800);
