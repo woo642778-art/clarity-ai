@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "name": "Clarity 5.9.3",
-  "version": "5.9.3",
+  "name": "Clarity 5.9.4",
+  "version": "5.9.4",
   "description": "On-device 4K sharpening for webtoons, ad and redirect blocking, manual watermark removal and reading continuity",
   "icons": {
     "32": "icons/32.png",

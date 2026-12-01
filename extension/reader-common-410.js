@@ -16,16 +16,28 @@ var ClarityReader41=(()=>{'use strict';
  function family(value){const u=url(value);if(!u||!reader(u.href))return null;const l=u.hostname.toLowerCase().replace(/\.$/,'').split('.');if(l.length<2||/^\d+$/.test(l[l.length-1]))return null;let i=l.length-2;if(l.length>=3&&SECOND.has(l[i])&&l[l.length-1].length===2)i--;const f=l[i].replace(/\d+/g,'').replace(/^-+|-+$/g,'');/* 5.9.3: newtoki now uses toki<number> addresses */const alias={toki:'newtoki'};return f.length>=3||alias[f]?(alias[f]||f):null;}
  const fkey=f=>'clarityFamily56:'+f;
  async function index(f){const k=fkey(f);let rec=(await storage('get',[k]))?.[k];if(rec)return rec;/* one-time scan for history saved before 5.6.0, which has no family index yet */const all=(await storage('get',null))||{},origins={};for(const [n,v] of Object.entries(all)){if(!n.startsWith('clarityReader41:'))continue;const o=n.slice(16);if(family(o+'/')!==f)continue;origins[o]=Array.isArray(v?.rows)?Math.max(0,...v.rows.map(q=>+q?.at||0)):0;}rec={origins};await storage('set',{[k]:rec});return rec;}
- async function remember(origin,at){const f=family(origin+'/');if(!f)return;const k=fkey(f),cur=await index(f),list={...cur.origins};/* 5.7.0: the index only orders addresses, so it is rewritten when an address is new or its time moved by 10 minutes */if(origin in list&&at-(list[origin]||0)<600000)return;list[origin]=Math.max(list[origin]||0,at||0);const keep=Object.entries(list).sort((a,b)=>b[1]-a[1]).slice(0,12);await storage('set',{[k]:{origins:Object.fromEntries(keep)}});}
+ async function remember(origin,at){const f=family(origin+'/');if(!f)return;const k=fkey(f),cur=await index(f),list={...cur.origins};/* 5.7.0: the index only orders addresses, so it is rewritten when an address is new or its time moved by 10 minutes; 5.9.4: the time is the last visit, so the address used most recently is the current one */if(origin in list&&at-(list[origin]||0)<600000)return;list[origin]=Math.max(list[origin]||0,at||0);const keep=Object.entries(list).sort((a,b)=>b[1]-a[1]).slice(0,12);await storage('set',{[k]:{origins:Object.fromEntries(keep)}});}
  function rebase(row,origin){const u=url(row?.url);if(!u)return null;const v=origin+u.pathname+u.search;return {...row,url:v,movedFrom:row.movedFrom||u.origin};}
  // Returns {fresh,row,from}: fresh is true when another address of the family has newer history than this one.
  async function migrate(origin){const f=family(origin+'/');if(!f)return {fresh:false};const idx=(await index(f)).origins||{};const others=Object.keys(idx).filter(o=>o!==origin&&url(o+'/'));
-  const mine=await load(origin),mineAt=mine.rows[0]?.at||0;if(!others.length){await remember(origin,mineAt);return {fresh:false};}
+  const mine=await load(origin),mineAt=mine.rows[0]?.at||0;if(!others.length){await remember(origin,Date.now());return {fresh:false};}
   const keys=others.map(key),got=(await storage('get',keys))||{};let merged=[...mine.rows],newest=null,from=null;
   for(const o of others){const r=got[key(o)];if(!r||!Array.isArray(r.rows))continue;for(const q of r.rows){if(!valid(q,o))continue;const m=rebase(q,origin);if(!m||!valid(m,origin))continue;merged.push(m);if(q.at>mineAt&&(!newest||q.at>newest.at)){newest=m;from=o;}}}
-  if(!newest){await remember(origin,mineAt);return {fresh:false};}
+  if(!newest){await remember(origin,Date.now());return {fresh:false};}
   const byUrl=new Map();for(const q of merged){const p=byUrl.get(q.url);if(!p||q.at>p.at)byUrl.set(q.url,q);}
   mine.rows=[...byUrl.values()].sort((a,b)=>b.at-a.at).slice(0,30);const rec=(await storage('get',[key(origin)]))?.[key(origin)]||{};
-  await write(origin,{...rec,auto:mine.auto,home:mine.home,pending:mine.pending,rows:mine.rows});return {fresh:true,row:mine.rows.find(q=>q.url===newest.url)||newest,from};}
- return {storage,key,page,url,reader,landing,valid,load,write,family,migrate};
+  await write(origin,{...rec,auto:mine.auto,home:mine.home,pending:mine.pending,rows:mine.rows});await remember(origin,Date.now());return {fresh:true,row:mine.rows.find(q=>q.url===newest.url)||newest,from};}
+ /* 5.9.4: bookmarks. One list for every site (any http page, not only the webtoon list), each with the reading position. When
+    the site has moved, a bookmark opens on the family's most recently used address. */
+ const BKEY='clarityBookmarks594',PKEY='clarityBookmarkPending594';
+ async function bookmarks(){const v=(await storage('get',[BKEY]))?.[BKEY];return Array.isArray(v)?v.filter(b=>b&&url(b.url)):[];}
+ async function addBookmark(snap){const u=url(snap?.url);if(!u)throw Error('이 페이지는 북마크할 수 없습니다.');const list=await bookmarks(),p=page(u.href);
+  const prev=list.find(b=>b.url===p);const b={id:prev?.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,7)),url:p,title:String(snap.title||u.hostname+u.pathname).replace(/\s+/g,' ').trim().slice(0,120),host:u.hostname,family:family(p),
+   y:Number.isFinite(snap.y)?Math.max(0,snap.y):null,max:Number.isFinite(snap.max)?snap.max:null,progress:Number.isFinite(snap.progress)?Math.max(0,Math.min(1,snap.progress)):null,anchor:snap.anchor||null,width:snap.width||null,at:Date.now()};
+  const next=[b,...list.filter(x=>x.url!==p)].slice(0,300);await storage('set',{[BKEY]:next});return {bookmark:b,updated:!!prev};}
+ async function removeBookmark(id){const list=await bookmarks();await storage('set',{[BKEY]:list.filter(b=>b.id!==id)});}
+ async function bookmarkTarget(b){const u=url(b.url);if(!u)return b.url;const f=family(b.url);if(!f)return b.url;try{const idx=(await storage('get',['clarityFamily56:'+f]))?.['clarityFamily56:'+f]?.origins||{};let best=u.origin,bt=-1;for(const [o,t] of Object.entries(idx))if(t>bt&&url(o+'/')){best=o;bt=t;}return best===u.origin?b.url:best+u.pathname+u.search;}catch{return b.url;}}
+ async function setBookmarkPending(b,target){await storage('set',{[PKEY]:{url:page(target),y:b.y,max:b.max,progress:b.progress,anchor:b.anchor,at:Date.now()}});}
+ async function takeBookmarkPending(current){const v=(await storage('get',[PKEY]))?.[PKEY];if(!v||v.url!==current||!(Date.now()-v.at<60000))return null;await storage('set',{[PKEY]:null});if(!Number.isFinite(v.y)&&!Number.isFinite(v.progress))return null;return {url:v.url,y:Number.isFinite(v.y)?v.y:0,progress:v.progress,anchor:v.anchor,at:Date.now()};}
+ return {storage,key,page,url,reader,landing,valid,load,write,family,migrate,bookmarks,addBookmark,removeBookmark,bookmarkTarget,setBookmarkPending,takeBookmarkPending};
 })();

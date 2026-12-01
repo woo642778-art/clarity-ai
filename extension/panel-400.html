@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><meta content="light dark" name="color-scheme"/><title>Clarity 5.9.3</title><link href="panel-400.css" rel="stylesheet"/></head><body>
+<html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><meta content="light dark" name="color-scheme"/><title>Clarity 5.9.4</title><link href="panel-400.css" rel="stylesheet"/></head><body>
 <header class="top">
  <img alt="" class="logo" src="icons/128.png"/>
- <div class="title"><h1>Clarity <span class="version">5.9.3</span></h1><p id="host">현재 사이트</p></div>
+ <div class="title"><h1>Clarity <span class="version">5.9.4</span></h1><p id="host">현재 사이트</p></div>
  <label class="switch"><input aria-label="Clarity 켜기" id="enabled" type="checkbox"/><span></span></label>
 </header>
 <main>
@@ -39,6 +39,13 @@
   <label class="row"><span class="label">홈에서 마지막 회차로 이동</span><input class="toggle" id="readerHome" type="checkbox"/></label>
  </section>
 
+ <section class="card" id="bookmarkSection">
+  <div class="row static"><span class="label">북마크<small>읽던 위치까지 저장하고, 어느 사이트에서든 다시 열 수 있습니다</small></span></div>
+  <button class="btn primary" id="addBookmark" type="button">현재 위치 북마크</button>
+  <input class="search" hidden id="bookmarkSearch" placeholder="북마크 검색" type="search"/>
+  <ul class="bookmarks" id="bookmarkList"></ul>
+  <p class="note" id="bookmarkEmpty">아직 북마크가 없습니다</p>
+ </section>
  <details class="card more">
   <summary>문제 해결</summary>
   <p class="note mono" id="srStatus" role="status"></p>
@@ -58,4 +65,4 @@
  </details>
  <p class="foot" id="message" role="status">모든 처리는 기기 안에서 이루어집니다</p>
 </main>
-<script src="api-400.js"></script><script src="reader-common-410.js"></script><script src="panel-400.js"></script><script src="reader-panel-410.js"></script></body></html>
+<script src="api-400.js"></script><script src="reader-common-410.js"></script><script src="panel-400.js"></script><script src="reader-panel-410.js"></script><script src="bookmark-panel-594.js"></script></body></html>
