@@ -3,7 +3,7 @@ const domains=new Set(["ad-brix.com", "ad-maven.com", "ad.daum.net", "ad.naver.c
 const defaults={adblock:true,popupGuard:true,webtoonGuard:true,strictAll:false,risky570:false};
 function parse(value,base=document.baseURI||location.href){try{return new URL(value,base);}catch{return null;}}
 function adHost(host){let h=String(host||'').toLowerCase().replace(/\.$/,'');while(h){if(domains.has(h))return true;const i=h.indexOf('.');if(i<0)break;h=h.slice(i+1);}return false;}
-function webtoon(url){return !!url&&(/(?:^|\.)(?:blacktoon|newtoki|manatoki|booktoki|toonkor|webtoon|webtoons|toontoki|toonily|mangadex|mangatoon|mangakakalot|manganato|mangafire|mangareader)[a-z0-9-]*\./i.test(url.hostname)||/\/(?:webtoon|webtoons|manga|manhwa|comic|comics)(?:\/|$)/i.test(url.pathname));}
+function webtoon(url){return !!url&&(/(?:^|\.)(?:blacktoon|newtoki|manatoki|booktoki|toonkor|marumaru|copytoon|toonsarang|funbe|wfwf|jmana|webtoon|webtoons|toontoki|toonily|mangadex|mangatoon|mangakakalot|manganato|mangafire|mangareader)[a-z0-9-]*\./i.test(url.hostname)||/\/(?:webtoon|webtoons|manga|manhwa|comic|comics)(?:\/|$)/i.test(url.pathname));}
 /* 5.7.1: risky570 marks a site that showed harmful-ad behaviour (popunder ad scripts, a popup without a tap, repeated gambling ads), so the strict guard covers sites outside the name list. */function strict(settings,url=parse(location.href)){return !!(settings.popupGuard&&(settings.strictAll||(settings.webtoonGuard&&(webtoon(url)||settings.risky570))));}
 function external(url,base=parse(location.href)){return !!(url&&base&&/^https?:$/.test(url.protocol)&&url.hostname.replace(/^www\./,'')!==base.hostname.replace(/^www\./,'')&&!url.hostname.endsWith('.'+base.hostname));}
 function targetURL(value){return parse(value);}
