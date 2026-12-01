@@ -1,72 +1,40 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/><meta content="dark light" name="color-scheme"/><title>작품 정보</title><link href="work-511.css" rel="stylesheet"/></head><body>
 <header class="top">
- <h1>작품 정보</h1>
- <div class="tops"><button class="pill" id="goFresh" type="button">신작</button>
- <button aria-label="설정" class="icon" id="openSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
+ <button class="brand" id="home" type="button"><h1>작품 정보</h1></button>
+ <button class="pill" hidden id="goHome" type="button">홈</button>
 </header>
-<form class="find" id="find"><input autocomplete="off" enterkeyhint="search" id="name" placeholder="작품명" type="search"/><button class="go" type="submit">찾기</button></form>
+<form class="find" id="find" role="search">
+ <div class="box"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input aria-label="작품 검색" autocomplete="off" enterkeyhint="search" id="name" placeholder="작품 검색" type="search"/></div>
+</form>
 
 <main id="main">
+ <section class="results" hidden id="results"><p class="count" id="resultCount"></p><div id="resultList"></div></section>
+
  <section class="hero" hidden id="hero">
   <div class="cover" id="cover"><span id="coverPh"></span></div>
   <div class="who">
    <h2 id="title"></h2>
    <p class="alt" id="alt"></p>
-   <p class="by" id="by"></p>
    <div class="chips" id="chips"></div>
   </div>
  </section>
+ <a class="official" hidden id="official" rel="noreferrer" target="_blank"></a>
 
- <section class="ratings" hidden id="ratings"></section>
-
- <section class="pos" hidden id="pos">
-  <div><b id="posText"></b><small id="posSub">이 회차 이후 내용은 숨깁니다</small></div>
-  <label class="sw"><span>스포일러 허용</span><input id="spoilers" type="checkbox"/></label>
- </section>
+ <section class="block" hidden id="ratingBlock"><h3>평점</h3><div class="ratings" id="ratings"></div><p class="sum" id="ratingSum"></p></section>
+ <section class="block" hidden id="factsBlock"><h3>작품 정보</h3><dl class="facts" id="facts"></dl></section>
+ <section class="block" hidden id="synopsisBlock"><h3 id="synopsisHead">줄거리</h3><p id="synopsis"></p><p class="from" id="synopsisFrom"></p></section>
+ <section class="block" hidden id="similarBlock"><h3>비슷한 작품</h3><div class="similar" id="similar"></div></section>
+ <section class="block" hidden id="sourcesBlock"><h3>출처</h3><p class="note" hidden id="note"></p><div class="sources" id="sources"></div><p class="meta" id="meta"></p></section>
 
  <p class="live" hidden id="live" role="status"><i></i><span id="liveText"></span></p>
  <div class="skeleton" hidden id="skeleton"><span></span><span></span><span></span><span class="short"></span></div>
 
- <section class="block" hidden id="synopsisBlock"><h3 id="synopsisHead">줄거리</h3><p id="synopsis"></p><p class="from" id="synopsisFrom"></p></section>
- <section class="block" hidden id="hooksBlock"><h3>이런 점이 좋아요</h3><ul class="dots" id="hooks"></ul></section>
- <section class="block" hidden id="moreBlock"><h3>원작 · 영상화</h3><ul class="plain" id="more"></ul></section>
- <section class="block" hidden id="similarBlock"><h3>비슷한 작품</h3><div class="similar" id="similar"></div></section>
- <section class="block" hidden id="sourcesBlock"><h3>출처</h3><p class="note" hidden id="note"></p><div class="sources" id="sources"></div><p class="meta" id="meta"></p></section>
-
  <section class="block" hidden id="pickBlock"><h3>혹시 이 작품인가요?</h3><div class="pick" id="pick"></div></section>
-
  <section class="error" hidden id="error"><p id="errorText"></p><button class="btn" id="retry" type="button">다시 시도</button></section>
 
- <section class="fresh" hidden id="fresh"><h3>요즘 뜨는 신작</h3><p class="from">최근 1년 안에 시작한 한국 작품 중 요즘 관심이 몰리는 순서 (AniList)</p><div class="freshRow" id="freshRow"></div></section>
-
- <section class="recent" hidden id="recent"><h3>최근 조사한 작품</h3><div id="recentList"></div><p class="empty" id="recentEmpty">읽는 중에 Clarity 패널이나 조용한 화면에서 <b>작품 정보</b>를 누르세요.</p></section>
-
- <section class="chat" hidden id="chat">
-  <h3 id="chatHead">물어보기</h3>
-  <div class="quick" id="quick"></div>
-  <div class="thread" id="thread"></div>
- </section>
-
- <section class="setup" hidden id="setup">
-  <b>AI 연결 (선택)</b>
-  <p>키 없이도 위 정보와 기본 질문은 그대로 쓸 수 있습니다. 등장인물, 회차별 줄거리처럼 자유로운 질문과 나무위키·공식 플랫폼 조사가 필요하면 Anthropic API 키를 연결하세요. 쓴 만큼 그 키로 요금이 청구됩니다.</p>
-  <button class="btn" id="setupKey" type="button">AI 연결하기</button>
- </section>
+ <section class="block" hidden id="fresh"><h3>요즘 뜨는 신작</h3><p class="from">최근 1년 안에 시작한 한국 작품 중 요즘 관심이 몰리는 순서 (AniList)</p><div class="freshRow" id="freshRow"></div></section>
+ <section class="block" hidden id="recent"><h3>최근 본 작품</h3><div class="recentList" id="recentList"></div><p class="empty" id="recentEmpty">읽는 중에 Clarity 패널이나 조용한 화면에서 <b>작품 정보</b>를 누르면 여기에 쌓입니다.</p></section>
 </main>
-
-<form class="composer" hidden id="composer"><textarea enterkeyhint="send" id="q" placeholder="이 작품에 대해 물어보세요" rows="1"></textarea><button aria-label="보내기" class="send" id="send" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button></form>
-
-<dialog class="sheet" id="settings">
- <form method="dialog" id="settingsForm">
-  <div class="sheet-head"><h3>AI 연결 (선택)</h3><button class="link" type="submit" value="close">닫기</button></div>
-  <label class="field"><span>Anthropic API 키</span><div class="keyrow"><input autocomplete="off" autocapitalize="off" id="key" placeholder="sk-ant-..." spellcheck="false" type="password"/><button class="link" id="showKey" type="button">보기</button></div></label>
-  <p class="hint">키는 이 기기의 Clarity 저장소에만 보관되고 Anthropic API로만 전송됩니다. <a href="https://console.anthropic.com/settings/keys" rel="noreferrer" target="_blank">console.anthropic.com</a>에서 만들 수 있고, 쓴 만큼 요금이 청구됩니다.</p>
-  <div class="field"><span>모델</span><div class="models" id="models"></div></div>
-  <p class="hint" id="spend"></p>
-  <p class="hint">Anthropic으로 보내는 것: 작품명, 회차, 페이지 제목, 질문. 읽는 사이트 주소와 기록은 보내지 않습니다. 정보 조사는 웹 검색을 쓰므로 한 번에 몇 센트, 질문은 보통 그보다 적게 듭니다. 같은 작품은 저장해 두어 다시 열 때는 요금이 들지 않습니다.</p>
-  <div class="sheet-actions"><button class="btn danger" id="deleteKey" type="button">키 삭제</button><button class="btn primary" id="saveKey" type="button">저장</button></div>
- </form>
-</dialog>
 <p class="toast" hidden id="toast" role="status"></p>
-<script src="anthropic-sdk-511.js"></script><script src="work-ai-511.js"></script><script src="work-free-512.js"></script><script src="work-511.js"></script></body></html>
+<script src="work-store-515.js"></script><script src="work-free-512.js"></script><script src="work-511.js"></script></body></html>

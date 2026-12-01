@@ -8,9 +8,9 @@ Manifest V2. Content scripts run in the top frame at document_end. The popup con
 | --- | --- |
 | engine-400.js | Image discovery, processing, rendering, queues and state; also contains the WebGL2 direct renderer, UHD tiling and the ad/popup guard (the former direct-500.js, sr-470.js modules were inlined) |
 | background-400.js | Browser APIs, capture and neural job protocol |
-| work-511.html / work-511.js / work-ai-511.js / work-panel-511.js | Work information page: detection hand-off, AniList lookup, Claude research with web search and a strict card tool, streamed questions with spoiler setting, per-work cache |
+| work-511.html / work-511.js / work-panel-511.js | Work information page (search, work profile, trending new works, recent works) and its panel entry |
+| work-store-515.js | Saved profiles and recently viewed works |
 | work-free-512.js | Key-free profile from AniList, Kitsu and Korean Wikipedia (cleaned title variants, exact or close match, cross-source AniList retry, candidate list otherwise), answers to questions from those facts, and the 요즘 뜨는 신작 list |
-| anthropic-sdk-511.js | @anthropic-ai/sdk 1.15.0 bundled into one file (Apache-2.0) |
 | api-400.js / bridge-400.js | Extension messaging |
 | pixel-worker-400.js | Pixel processing and Worker-based inference |
 | neural-core-400.js / neural-worker-400.js | Neural inference |
