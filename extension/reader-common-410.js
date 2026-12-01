@@ -37,10 +37,16 @@ var ClarityReader41=(()=>{'use strict';
   const next=[b,...list.filter(x=>x.url!==p)].slice(0,300);await storage('set',{[BKEY]:next});return {bookmark:b,updated:!!prev};}
  /* 5.9.5: work title and episode for the bookmark cards, from the page title ("작품명 13화 - 사이트" and similar) */
  function split595(t){t=String(t||'').replace(/\s+/g,' ').trim();const m=/^(.*?)[\s:\-–|]*((?:제\s*)?\d+(?:\.\d+)?\s*(?:화|회|話|편|장|권)|(?:ep|episode|chapter|ch)\.?\s*\d+)/i.exec(t);if(!m)return {work:t.split(/\s[|\-–]\s/)[0].slice(0,80),episode:''};return {work:m[1].replace(/[\s:\-–|]+$/,'').slice(0,80)||t.slice(0,80),episode:m[2].replace(/\s+/g,'')};}
+ /* 5.11.0: what the work information page needs to identify the work on this page */
+ function workInfo511(){const d=document,clean=t=>String(t||'').replace(/\s+/g,' ').trim();const title=clean(globalThis.__cqTitle596||d.title).slice(0,200);
+  const meta=n=>clean(d.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content).slice(0,240);
+  const heads=[...d.querySelectorAll('h1,h2,h3')].map(e=>clean(e.textContent)).filter(t=>t&&t.length<=80).slice(0,4);
+  let s=split595(title);if(!s.episode)for(const t of [meta('og:title'),...heads]){const x=split595(t);if(x.episode){s={work:s.work||x.work,episode:x.episode};break;}}
+  return {title,work:s.work,episode:s.episode,og:meta('og:title'),heads,desc:meta('og:description')||meta('description')};}
  async function clearBookmarks(){await storage('set',{[BKEY]:[]});}
  async function removeBookmark(id){const list=await bookmarks();await storage('set',{[BKEY]:list.filter(b=>b.id!==id)});}
  async function bookmarkTarget(b){const u=url(b.url);if(!u)return b.url;const f=family(b.url);if(!f)return b.url;try{const idx=(await storage('get',['clarityFamily56:'+f]))?.['clarityFamily56:'+f]?.origins||{};let best=u.origin,bt=-1;for(const [o,t] of Object.entries(idx))if(t>bt&&url(o+'/')){best=o;bt=t;}return best===u.origin?b.url:best+u.pathname+u.search;}catch{return b.url;}}
  async function setBookmarkPending(b,target){await storage('set',{[PKEY]:{url:page(target),y:b.y,max:b.max,progress:b.progress,anchor:b.anchor,at:Date.now()}});}
  async function takeBookmarkPending(current){const v=(await storage('get',[PKEY]))?.[PKEY];if(!v||v.url!==current||!(Date.now()-v.at<60000))return null;await storage('set',{[PKEY]:null});if(!Number.isFinite(v.y)&&!Number.isFinite(v.progress))return null;return {url:v.url,y:Number.isFinite(v.y)?v.y:0,progress:v.progress,anchor:v.anchor,at:Date.now()};}
- return {storage,key,page,url,reader,landing,valid,load,write,family,migrate,bookmarks,addBookmark,removeBookmark,clearBookmarks,split595,bookmarkTarget,setBookmarkPending,takeBookmarkPending};
+ return {storage,key,page,url,reader,landing,valid,load,write,family,migrate,bookmarks,addBookmark,removeBookmark,clearBookmarks,split595,bookmarkTarget,setBookmarkPending,takeBookmarkPending,workInfo511};
 })();

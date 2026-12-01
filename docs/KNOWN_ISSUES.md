@@ -1,6 +1,6 @@
 # Known issues
 
-Status: experimental, v5.10.0.
+Status: experimental, v5.11.0.
 
 1. Original image requests may fail with HTTP 403 or unreadable cross-origin pixels. Since 5.1.3/5.1.4 a same-origin hidden frame reads referrer-protected originals; confirmed on Orion iOS for one site (2026-11-30). Sites whose policies block framing still fall back to screen capture.
 2. Orion iOS capture requests can fail or time out. Six-point calibration (3 px) can still be visible once per viewport size; the stored map is reused afterwards and rejected if page probes disagree. Not verified on-device.
@@ -12,6 +12,7 @@ Status: experimental, v5.10.0.
 9. Manual watermark removal blocks touch and mouse events from reaching the page while its overlay is open, but pointer events still reach page listeners; a site that redirects on pointerdown/pointerup could still react. Not observed so far.
 10. Harmful-ad detection outside the webtoon name list relies on behaviour (popunder ad-network scripts, a popup opened without a tap, two or more gambling ads); a harmful site that shows none of these on a page gets only the ordinary-site rules there. A detected site is remembered on this device and gets the strict guard, which blocks off-site links, until the list is cleared by removing the extension's data. Ordinary sites never get the strict guard.
 11. The no-flash reading restore stores the list of saved chapter addresses (not positions) in the site's own localStorage, which that site can read. If the site clears its storage the page is shown first and then moved, as before.
+12. 작품 정보 needs the user's own Anthropic API key for researched information and questions, and each research costs real money (a few cents with web search on the default model). Accuracy depends on what the allowed sources say; ratings are shown only when a source page shows one, which many Korean platforms no longer do. Work detection uses the page title, so a title in another language or a site that names chapters oddly may need the name corrected in the search field. A DNS or ad blocker that blocks api.anthropic.com or graphql.anilist.co stops the feature. Not tested with a real key or on the device.
 7. Published performance numbers from earlier versions were measured using different models and synthetic environments; they are not equivalent quality benchmarks or iOS guarantees.
 
 Required before a stable release: actual-device testing, stage-specific logs, visible-output checks, pixel comparisons, continuous scrolling and memory tests, third-party model license clearance.

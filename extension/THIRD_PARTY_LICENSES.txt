@@ -28,3 +28,6 @@ Additional user-supplied model files (unmodified):
 MI-GAN pipeline v2 — Picsart AI Research / Andranik Sargsyan. Upstream: https://github.com/Picsart-AI-Research/MI-GAN ; export: https://huggingface.co/andraniksargsyan/migan . Consult upstream MIT terms.
 Real-ESRGAN AnimeVideo v3 — xinntao / SkillSafe AI export. Upstream: https://github.com/xinntao/Real-ESRGAN ; export: https://huggingface.co/skillsafe-ai/realesr-animevideov3 . Published BSD-3-Clause; see models/licenses/Real-ESRGAN-BSD-3-Clause.txt.
 Watermark-Detection-YOLO11-ONNX — ayan4m1, based on Ultralytics YOLO11. https://huggingface.co/ayan4m1/Watermark-Detection-YOLO11-ONNX . Published AGPL-3.0. License text: https://www.gnu.org/licenses/agpl-3.0.html . Base project: https://github.com/ultralytics/ultralytics . This ZIP includes the extension JS source and unmodified model bytes. Full upstream source and redistribution obligations must be verified before any public distribution.
+
+
+@anthropic-ai/sdk 1.15.0 (anthropic-sdk-511.js): Copyright Anthropic, PBC. Apache License 2.0, with earlier contributions under the MIT License. Texts: models/licenses/Anthropic-SDK-Apache-2.0.txt and models/licenses/Anthropic-SDK-MIT.txt . Source: https://github.com/anthropics/anthropic-sdk-typescript . Bundled unmodified with esbuild.

@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.10.0';
+const BUILD='5.11.0';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
 const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,quiet596:false,...ALWAYS};
@@ -69,7 +69,7 @@ async function status(){
   const repair=d.manualRepair40||'';$('repairState').textContent=repair;$('repairState').hidden=!repair;
   $('srStatus').textContent=settings.upscale?details(d):'화질 개선 꺼짐';
   $('captureStatus505').textContent=capture(d);
-  if(Date.now()>noteUntil)$('message').textContent=d.hidden||d.links||d.popups?'광고·팝업 '+((d.hidden||0)+(d.links||0)+(d.popups||0))+'건 차단 · 모든 처리는 기기 안에서':'모든 처리는 기기 안에서 이루어집니다';
+  if(Date.now()>noteUntil)$('message').textContent=d.hidden||d.links||d.popups?'광고·팝업 '+((d.hidden||0)+(d.links||0)+(d.popups||0))+'건 차단 · 화질·광고 처리는 기기 안에서':'화질·광고 처리는 기기 안에서 이루어집니다';
   $('diag').textContent=`${d.build} | 원본 ${d.pixels||0} | 화면 ${d.captureCount||0} | 표시 ${d.tileVisible||0} | 403 ${d.blocked||0} | ${d.backend||'대기'}${d.anime4kGPU?' | GPU 대체 경로':''} | 입력 ${d.lastInput50||'-'} | 출력 ${d.lastOutput50||'-'} | 배율 ${d.lastScale50||'-'} | 대기 ${d.neuralQueued||0} | 재시도 ${d.neuralRetries||0} | 확대 ${d.scaled||0} | 캐시 ${d.neuralCacheHits||0} | 직접 표시 ${d.directVisible501||0} | 광고 ${d.hidden||0}/${d.links||0}/${d.popups||0}${d.lamaStatus?' | 복원: '+d.lamaStatus:''}${d.esrStatus?' | '+d.esrStatus:''}${d.captureState?' | '+d.captureState:''}${d.manualSource451?' | 수동 원본: '+d.manualSource451:''}${d.harmful570?' | 유해 광고 사이트: '+d.harmful570:''}${d.wall591?' | 배너 차단 '+d.wall591:''}${d.healed571?' | '+d.healed571:''}${d.error?' | '+d.error:''}`;
  }catch(e){
   connected=false;
