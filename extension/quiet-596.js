@@ -129,6 +129,46 @@
   const sf=ui.querySelector('.srch');if(sf)sf.onsubmit=e=>{e.preventDefault();const v=sf.querySelector('input').value.trim();if(!v)return;const inp=searchForm.querySelector('input[type=search],input[name=stx],input[name=q],input[name=keyword],input[name=search],input[type=text]');inp.value=v;if(searchForm.requestSubmit)searchForm.requestSubmit();else searchForm.submit();};
  }
 
+
+ /* ---------------- episode list (5.10.0) ---------------- */
+ // Episode links of one work: same-site links whose text names an episode and whose addresses share one group
+ // (the path without its last part, plus the non-numeric query values), so a home page with many different works is not taken.
+ const EPRE=/(?:제\s*)?\d+(?:\.\d+)?\s*(?:화|회|話|편)|(?:ep|episode|chapter|ch)\.?\s*\d+|최신화|1화/i;
+ function group(u){const q=[...u.searchParams].filter(([k,v])=>!/^\d+$/.test(v)&&!/^(?:page|spage|sst|sod|sfl|stx)$/i.test(k)).map(([k,v])=>k+'='+v).sort().join('&');return u.pathname.replace(/\/[^\/]*$/,'')+'?'+q;}
+ function episodeLinks(){const seen=new Map();for(const a of document.querySelectorAll('a[href]')){if(a.closest('[data-cq-host],header,nav,footer'))continue;let u;try{u=new URL(a.href);}catch{continue;}if(u.origin!==location.origin||R.page(u.href)===R.page(location.href))continue;
+   const t=(a.textContent||a.getAttribute('title')||'').replace(/\s+/g,' ').trim();if(!t||t.length>80||!EPRE.test(t))continue;const k=R.page(u.href);if(!seen.has(k))seen.set(k,{a,url:k,text:t,g:group(u)});}
+  const by=new Map();for(const e of seen.values())by.set(e.g,(by.get(e.g)||[]).concat(e));let best=[];for(const v of by.values())if(v.length>best.length)best=v;return best.length>=3&&best.length>=seen.size*.6?best:[];}
+ function isHome(){if(R.landing(location.href))return true;const u=new URL(location.href);return !u.search&&/^\/(?:home|main|index|webtoons?|toons?|comics?|manga)?\/?$/i.test(u.pathname);}
+ async function listView(eps){mode='list';try{if(Date.now()-Number(sessionStorage.getItem('cq-site')||0)<300000)return;}catch{}
+  document.documentElement.classList.add('clarity-quiet-home');mount();style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent='html.clarity-quiet-home,html.clarity-quiet-home body{overflow:hidden!important}';document.head.append(style);
+  const hist=await R.load(location.origin).catch(()=>({rows:[]})),urls=new Set(eps.map(e=>e.url)),last=(hist.rows||[]).find(r=>urls.has(r.url))||null;
+  const og=document.querySelector('meta[property="og:image"]')?.content,big=[...document.images].filter(i=>!i.closest('[data-cq-host],header,nav,footer')).sort((p,q)=>{const a=p.getBoundingClientRect(),b=q.getBoundingClientRect();return b.width*b.height-a.width*a.height;})[0];
+  const cover=og?new URL(og,location.href).href:(big?.currentSrc||big?.src||'');
+  const h=document.querySelector('h1,h2,[class*=title i]');const title=((document.querySelector('meta[property="og:title"]')?.content)||h?.textContent||document.title||'').replace(/\s+/g,' ').trim().replace(/\s*[-|–]\s*[^-|–]*$/,'').slice(0,60);
+  const num=e=>{const m=/(\d+(?:\.\d+)?)/.exec(e.text);return m?parseFloat(m[1]):NaN;};const asc=eps.length>1&&num(eps[0])<num(eps[eps.length-1]);let order=asc?'old':'new';
+  const ui=document.createElement('div');ui.className='ui';ui.style.pointerEvents='auto';ui.innerHTML=`
+   <div style="position:fixed;inset:0;background:#08080a"></div>
+   ${cover?`<div class="bd" style="position:fixed;inset:-40px;background-position:center;background-size:cover;filter:blur(40px) brightness(.36) saturate(.6);transform:scale(1.1)"></div>`:''}
+   <div style="position:fixed;inset:0;background:radial-gradient(120% 80% at 20% 10%,rgba(255,255,255,.07),transparent 60%),linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,.8))"></div>
+   <div class="scroll" style="position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(28px + env(safe-area-inset-top)) 22px calc(120px + env(safe-area-inset-bottom))">
+    <div style="display:flex;gap:8px"><button class="chip glass homeb" type="button" style="border:0;cursor:pointer">내 서재</button><span class="chip glass">목록</span></div>
+    <div style="display:flex;gap:16px;align-items:flex-end;margin:20px 0 22px"><div class="cv" style="width:96px;height:128px;border-radius:20px;flex:none;background:rgba(255,255,255,.06) center/cover;box-shadow:0 10px 30px rgba(0,0,0,.5)"></div>
+     <div style="min-width:0"><div class="t" style="font-size:28px;font-weight:300;letter-spacing:-.01em;line-height:1.15;word-break:keep-all"></div><div style="font-size:12px;letter-spacing:.06em;color:rgba(255,255,255,.5);margin-top:8px">총 ${eps.length}화</div></div></div>
+    <div style="display:flex;gap:10px;margin-bottom:12px"><button class="pill glass first" type="button" style="flex:1;justify-content:center;border:0;cursor:pointer;height:50px">첫 화부터</button>${last?`<button class="pill go" type="button" style="flex:1.3;justify-content:center;border:0;cursor:pointer;height:50px;background:#f4f4f4;color:#111;font-weight:500">이어 보기</button>`:''}</div>
+    <div style="display:flex;align-items:baseline;justify-content:space-between;margin:22px 4px 10px"><span style="font-size:18px">회차</span><button class="sort" type="button" style="border:0;background:none;color:rgba(255,255,255,.6);font-size:13px;cursor:pointer"></button></div>
+    <div class="rows" style="display:flex;flex-direction:column;gap:8px"></div></div>
+   <div style="position:fixed;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;justify-content:center"><button class="chip glass site" type="button" style="border:0;cursor:pointer;height:40px;padding:0 18px">사이트 화면 보기</button></div>`;
+  root.append(ui);if(cover){const bd=ui.querySelector('.bd');if(bd)bd.style.backgroundImage=`url("${cover.replace(/"/g,'%22')}")`;ui.querySelector('.cv').style.backgroundImage=`url("${cover.replace(/"/g,'%22')}")`;}
+  ui.querySelector('.t').textContent=title||'목록';
+  const go=e=>{const href=e.a.getAttribute('href')||'';if(/^javascript:/i.test(href)||!href)e.a.click();else location.href=e.url;};
+  const rows=ui.querySelector('.rows'),draw=()=>{rows.textContent='';ui.querySelector('.sort').textContent=order==='new'?'최신순 ▾':'1화부터 ▾';const list=(order==='old')===asc?eps:[...eps].reverse();
+   for(const e of list){const b=document.createElement('button');b.type='button';b.className='glass';const isLast=last&&e.url===last.url;b.style.cssText='display:flex;align-items:center;gap:12px;border-radius:18px;padding:14px 16px;border:1px solid rgba(255,255,255,.1);color:#fff;text-align:left;cursor:pointer;font-size:15px';
+    b.innerHTML='<span class="x" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>'+(isLast?`<span class="chip" style="height:22px;padding:0 9px;font-size:11px;background:#f4f4f4;color:#111">읽던 회차 ${Math.round((last.progress||0)*100)}%</span>`:'')+'<span style="color:rgba(255,255,255,.4)">›</span>';b.querySelector('.x').textContent=e.text;b.onclick=()=>go(e);rows.append(b);}};
+  draw();ui.querySelector('.sort').onclick=()=>{order=order==='new'?'old':'new';draw();};
+  const oldest=asc?eps[0]:eps[eps.length-1];ui.querySelector('.first').onclick=()=>go(oldest);
+  const gb=ui.querySelector('.go');if(gb)gb.onclick=async()=>{const p=await R.load(location.origin);p.pending={url:last.url,at:Date.now()};await R.write(location.origin,p);location.href=last.url;};
+  ui.querySelector('.homeb').onclick=()=>{location.href=location.origin+'/';};
+  ui.querySelector('.site').onclick=()=>{try{sessionStorage.setItem('cq-site',String(Date.now()));}catch{}off();};}
  function save(){store('set',{clarityQuiet596:{speed,bright}});}
  function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root]'))e.removeAttribute(e.hasAttribute('data-cq-root')?'data-cq-root':'data-cq-path');style?.remove();host?.remove();host=root=style=null;
   for(const l of document.querySelectorAll('link[data-cq-icon]')){l.href=l.getAttribute('data-cq-icon');l.removeAttribute('data-cq-icon');}}
@@ -136,9 +176,11 @@
  function flag(v){try{if(v)localStorage.setItem('clarity597.quiet','1');else localStorage.removeItem('clarity597.quiet');}catch{}}
  function uncover(){document.getElementById('cq-early')?.remove();}
  async function start(){if(on)return;if(!(await wanted())){flag(false);uncover();tries=99;return;}flag(true);const v=(await store('get',['clarityQuiet596']))?.clarityQuiet596;if(v){speed=Number.isFinite(v.speed)?v.speed:speed;bright=Number.isFinite(v.bright)?v.bright:bright;}
-  on=true;if(isChapter()){chapter();uncover();}else if(R.landing(location.href)){await home();uncover();}else{neutralTab();on=false;if(document.readyState==='complete'||tries>=6)uncover();}}
+  on=true;let eps;if(isChapter()){chapter();uncover();}else if(isHome()){await home();uncover();}else if((eps=episodeLinks()).length){await listView(eps);uncover();}else{on=false;if(document.readyState==='complete'||tries>=6)uncover();}}
  // Chapters often finish loading their pictures after document_end: look again for a few seconds.
  let tries=0;const tick=()=>{if(on||tries++>14){uncover();return;}start().then(()=>{if(!on&&tries<99)setTimeout(tick,document.getElementById('cq-early')?150:500);});};
  api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const n=c.settings.newValue?.quiet596===true;if(!n){flag(false);uncover();}if(!n&&on)off();else if(n&&!on){tries=0;tick();}}});
+ /* 5.10.0: sites that change pages without loading a new document (logo, 목록) are followed by watching the address */
+ let href=location.href;setInterval(()=>{if(location.href===href)return;href=location.href;if(on)off();if(localStorage.getItem('clarity597.quiet')==='1'&&!document.getElementById('cq-early')){const st=document.createElement('style');st.id='cq-early';st.textContent='html{background:#08080a!important}body{opacity:0!important}';(document.head||document.documentElement).append(st);setTimeout(()=>st.remove(),3000);}tries=0;setTimeout(tick,120);},250);addEventListener('popstate',()=>{});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick,{once:true});else tick();
 })();
