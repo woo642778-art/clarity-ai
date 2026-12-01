@@ -6,12 +6,12 @@
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  const link=(url,text,cls)=>{const a=el('a',cls,text);a.href=url;a.target='_blank';a.rel='noreferrer';return a;};
  const host=u=>{try{return new URL(u).hostname.replace(/^www\.|^m\./,'');}catch{return '';}};
- const SITE={'namu.wiki':'나무위키','comic.naver.com':'네이버웹툰','series.naver.com':'네이버 시리즈','webtoon.kakao.com':'카카오웹툰','page.kakao.com':'카카오페이지','ridibooks.com':'리디','lezhin.com':'레진','bomtoon.com':'봄툰','toptoon.com':'탑툰','anilist.co':'AniList','mangaupdates.com':'MangaUpdates','myanimelist.net':'MyAnimeList','webtoons.com':'WEBTOON','wikipedia.org':'위키백과'};
+ const SITE={'namu.wiki':'나무위키','comic.naver.com':'네이버웹툰','series.naver.com':'네이버 시리즈','webtoon.kakao.com':'카카오웹툰','page.kakao.com':'카카오페이지','ridibooks.com':'리디','lezhin.com':'레진','bomtoon.com':'봄툰','toptoon.com':'탑툰','anilist.co':'AniList','mangaupdates.com':'MangaUpdates','myanimelist.net':'MyAnimeList','webtoons.com':'WEBTOON','wikipedia.org':'위키백과','kitsu.app':'Kitsu','kitsu.io':'Kitsu'};
  const siteName=u=>{const h=host(u);for(const [k,v] of Object.entries(SITE))if(h===k||h.endsWith('.'+k))return v;return h;};
  const STATUS={RELEASING:'연재 중',FINISHED:'완결',HIATUS:'휴재',NOT_YET_RELEASED:'연재 예정',CANCELLED:'연재 중단'};
  const GENRE={Action:'액션',Adventure:'모험',Comedy:'코미디',Drama:'드라마',Fantasy:'판타지',Horror:'공포',Mystery:'미스터리',Psychological:'심리',Romance:'로맨스','Sci-Fi':'SF','Slice of Life':'일상',Sports:'스포츠',Supernatural:'초자연',Thriller:'스릴러'};
  const show=(id,v)=>{$(id).hidden=!v;};
- function clearView(){for(const id of ['hero','ratings','pickBlock','synopsisBlock','hooksBlock','moreBlock','similarBlock','sourcesBlock','setup','error','recent','chat','composer','live','skeleton'])show(id,false);}
+ function clearView(){for(const id of ['fresh','hero','ratings','pickBlock','synopsisBlock','hooksBlock','moreBlock','similarBlock','sourcesBlock','setup','error','recent','chat','composer','live','skeleton'])show(id,false);}
 
  function md(t){const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
   let html='',list=false;for(const raw of String(t||'').split('\n')){const l=raw.trim(),m=/^(?:[-*•]|\d+[.)])\s+(.*)/.exec(l);
@@ -27,7 +27,7 @@
   const c=$('chips');c.textContent='';for(const ch of chips||[])if(ch?.t)c.append(el('span','chip'+(ch.c?' '+ch.c:''),ch.t));
   const cv=$('cover');cv.style.backgroundImage=cover?`url("${cover.replace(/"/g,'%22')}")`:'';cv.style.backgroundColor=color||'';$('coverPh').textContent=cover?'':(title||W.workName(info)||'?').trim().charAt(0);}
 
- function ratingTiles(list,aiMode){const r=$('ratings');r.textContent='';for(const x of list){const a=link(x.url,'', 'rate');const b=el('b','',x.score);if(x.scale)b.append(el('small','','/'+x.scale));const sp=el('span','',x.source||siteName(x.url));if(x.votes)sp.append(el('em','',(x.source==='AniList'?'관심 ':'평가 ')+Number(x.votes).toLocaleString('ko-KR')+'명'));a.append(b,sp);r.append(a);}
+ function ratingTiles(list,aiMode){const r=$('ratings');r.textContent='';for(const x of list){const a=link(x.url,'', 'rate');const b=el('b','',x.score);if(x.scale)b.append(el('small','','/'+x.scale));const sp=el('span','',x.source||siteName(x.url));if(x.votes)sp.append(el('em','',(x.label||(x.source==='AniList'?'관심 등록':'평가'))+' '+Number(x.votes).toLocaleString('ko-KR')+'명'));a.append(b,sp);r.append(a);}
   if(!list.length&&aiMode)r.append(el('div','rate none','출처에서 확인된 평점이 없습니다. 지금은 별점을 보여 주지 않는 플랫폼이 많습니다.'));show('ratings',list.length>0||aiMode);}
 
  function anilistRating(a){if(!a||!Number.isFinite(a.score))return null;return {source:'AniList',score:(a.score/10).toFixed(1),scale:'10',url:a.url};}
@@ -85,12 +85,16 @@
 
  async function open(){clearView();position();if(!info){await recent();return;}
   const e=await W.cached(info),s=await W.settings();
-  const stale=e?.mode==='free'&&(e.v!==513||Date.now()-(e.researched||0)>FREE_DAYS*864e5);/* 5.13.0: profiles from older matching are rebuilt */
+  const stale=e?.mode==='free'&&(e.v!==514||Date.now()-(e.researched||0)>FREE_DAYS*864e5);/* profiles from older versions of the lookup are rebuilt */
   if(e?.card&&!stale){render(e);return;}
   if(s.key){research(false);return;}
   freeProfile(false);}
 
- async function recent(){show('recent',true);const list=await W.recent(),box=$('recentList');box.textContent='';show('recentEmpty',!list.length);
+ async function freshList(){const box=$('freshRow');show('fresh',true);if(!box.children.length){for(let i=0;i<4;i++){const s=el('div','fw');s.append(el('i'));box.append(s);}}
+  try{const list=await F.fresh();box.textContent='';for(const f of list){const b=el('button','fw');b.type='button';const i=el('i');if(f.cover)i.style.backgroundImage=`url("${f.cover.replace(/"/g,'%22')}")`;else i.style.backgroundColor=f.color||'';if(Number.isFinite(f.score))i.append(el('em','',(f.score/10).toFixed(1)));
+   b.append(i,el('b','',f.title),el('span','',[f.genre,f.start&&f.start+' 시작'].filter(Boolean).join(' · ')));b.onclick=()=>lookup(f.title,'');box.append(b);}show('fresh',list.length>0);}
+  catch{show('fresh',false);}}
+ async function recent(){freshList();show('recent',true);const list=await W.recent(),box=$('recentList');box.textContent='';show('recentEmpty',!list.length);
   for(const r of list){const b=el('button','rec');b.type='button';const i=el('i');if(r.anilist?.cover)i.style.backgroundImage=`url("${r.anilist.cover.replace(/"/g,'%22')}")`;const t=el('div');t.append(el('b','',r.card.title||r.name),el('span','',[r.card.platform,r.card.status].filter(Boolean).join(' · ')));b.append(i,t);b.onclick=()=>lookup(r.name,'');box.append(b);}}
 
  function lookup(name,episode){name=String(name||'').trim();if(!name)return;info={title:name,work:name,episode:episode||'',og:'',heads:[],desc:''};$('name').value=name;history.replaceState(null,'','#'+encodeURIComponent(JSON.stringify(info)));scrollTo(0,0);open();}
@@ -100,7 +104,7 @@
   for(const [id,m] of Object.entries(W.MODELS)){const l=el('label'),r=el('input');r.type='radio';r.name='model';r.value=id;r.checked=id===s.model;const d=el('div');const b=el('b','',m.label);const sm=el('small','',m.sub);d.append(b,sm);l.append(r,d);box.append(l);}
   const month=new Date().toISOString().slice(0,7);$('spend').textContent=`이번 달 Clarity 추정 사용액: $${(s.month===month?s.spent:0).toFixed(2)} (실제 청구액은 Anthropic 콘솔에서 확인하세요)`;
   $('deleteKey').hidden=!s.key;$('settings').showModal();}
- $('openSettings').onclick=openSettings;$('setupKey').onclick=openSettings;
+ $('openSettings').onclick=openSettings;$('goFresh').onclick=()=>{info=null;entry=null;$('name').value='';history.replaceState(null,'',location.pathname);scrollTo(0,0);open();};$('setupKey').onclick=openSettings;
  $('showKey').onclick=()=>{const k=$('key');k.type=k.type==='password'?'text':'password';$('showKey').textContent=k.type==='password'?'보기':'숨기기';};
  $('saveKey').onclick=async()=>{const key=$('key').value.trim(),model=document.querySelector('input[name=model]:checked')?.value||W.DEFAULT_MODEL;
   if(key&&!/^sk-ant-/.test(key)){toast('Anthropic API 키는 sk-ant- 로 시작합니다.');return;}

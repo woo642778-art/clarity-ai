@@ -2,7 +2,8 @@
 <html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/><meta content="dark light" name="color-scheme"/><title>작품 정보</title><link href="work-511.css" rel="stylesheet"/></head><body>
 <header class="top">
  <h1>작품 정보</h1>
- <button aria-label="설정" class="icon" id="openSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+ <div class="tops"><button class="pill" id="goFresh" type="button">신작</button>
+ <button aria-label="설정" class="icon" id="openSettings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
 </header>
 <form class="find" id="find"><input autocomplete="off" enterkeyhint="search" id="name" placeholder="작품명" type="search"/><button class="go" type="submit">찾기</button></form>
 
@@ -36,6 +37,8 @@
  <section class="block" hidden id="pickBlock"><h3>혹시 이 작품인가요?</h3><div class="pick" id="pick"></div></section>
 
  <section class="error" hidden id="error"><p id="errorText"></p><button class="btn" id="retry" type="button">다시 시도</button></section>
+
+ <section class="fresh" hidden id="fresh"><h3>요즘 뜨는 신작</h3><p class="from">최근 1년 안에 시작한 한국 작품 중 요즘 관심이 몰리는 순서 (AniList)</p><div class="freshRow" id="freshRow"></div></section>
 
  <section class="recent" hidden id="recent"><h3>최근 조사한 작품</h3><div id="recentList"></div><p class="empty" id="recentEmpty">읽는 중에 Clarity 패널이나 조용한 화면에서 <b>작품 정보</b>를 누르세요.</p></section>
 
