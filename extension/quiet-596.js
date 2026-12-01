@@ -12,7 +12,17 @@
  async function wanted(){const v=(await store('get',['settings','clarityRisky570']))||{};if(v.settings?.quiet596!==true||v.settings?.enabled===false)return false;
   const G=globalThis.ClarityGuard;const site=G?.webtoon?.(new URL(location.href))||R.reader(location.href)||!!v.clarityRisky570?.[location.hostname];return !!site;}
  function comicImages(){return [...document.images].filter(i=>{if(i.closest('[data-cq-host],[data-clarity-layer]'))return false;const r=i.getBoundingClientRect(),w=i.naturalWidth||r.width,h=i.naturalHeight||r.height;return r.width>=innerWidth*.55&&w>0&&h/w>=.9;});}
- function isChapter(){const a=comicImages();if(a.length<3)return false;const total=a.reduce((s,i)=>s+i.getBoundingClientRect().height,0);return total>innerHeight*2.2&&!R.landing(location.href);}
+ /* 5.18.0: sites such as toki load the chapter's pictures only as the reader scrolls. Until then the pictures below are empty
+    <img> elements whose real address sits in a data- attribute (or a loading gif). They count as chapter pictures when they sit
+    next to a loaded comic picture, so the chapter is recognised before it has loaded, and the kept container covers all of them. */
+ const looksImg=v=>/^(?:https?:)?\/\/|^\//.test(v)&&(/\.(?:jpe?g|png|webp|gif|avif|bmp)(?:[?#]|$)/i.test(v)||/\/(?:data|img|image|images|upload|uploads|file|files|comic|webtoon)\//i.test(v));
+ function lazyImg(i){if(i.closest('[data-cq-host],[data-clarity-layer]'))return false;for(const at of i.attributes)if(/^data-/.test(at.name)&&!/^data-(?:cq|clarity)/.test(at.name)&&looksImg(at.value))return true;
+  const src=i.getAttribute('src')||'';const r=i.getBoundingClientRect();return (!src||/loading|blank|spacer|lazy|placeholder|^data:image/i.test(src))&&(r.width===0||r.width>=innerWidth*.55);}
+ // The chapter's pictures: the loaded comic pictures and the not-yet-loaded ones within a few levels of the first of them.
+ function chapterImages(){const loaded=comicImages();if(!loaded.length)return {loaded,all:loaded};const first=loaded[0];let scope=first.parentElement;for(let i=0;i<3&&scope?.parentElement&&scope.parentElement!==document.body;i++)scope=scope.parentElement;
+  const lazy=[...(scope||document).querySelectorAll('img')].filter(i=>!loaded.includes(i)&&lazyImg(i));return {loaded,all:[...loaded,...lazy].sort((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)};}
+ function isChapter(){if(R.landing(location.href))return false;const {loaded,all}=chapterImages();const total=loaded.reduce((s,i)=>s+i.getBoundingClientRect().height,0);
+  return (loaded.length>=3&&total>innerHeight*2.2)||(loaded.length>=1&&all.length>=4&&total>innerHeight*.6);}
  function lca(list){let path=[];for(let n=list[0];n;n=n.parentElement)path.push(n);for(const el of list.slice(1)){path=path.filter(p=>p.contains(el));}return path[0]||document.body;}
  function navEl(kind){const re=NAV[kind],els=[...document.querySelectorAll('a[href],button,[role=button],[onclick],a[rel]')].filter(e=>!e.closest('[data-cq-host]'));
   const rel=els.find(e=>(e.getAttribute('rel')||'').toLowerCase()===kind);if(rel)return rel;
@@ -49,7 +59,7 @@
  function neutralTab(){}
 
  /* ---------------- chapter ---------------- */
- function chapter(){mode='chapter';const imgs=comicImages(),box=lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');
+ function chapter(){mode='chapter';const imgs=chapterImages().all,box=lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');
   if(isolate){for(let n=box.parentElement;n&&n!==document.documentElement;n=n.parentElement)n.setAttribute('data-cq-path','');box.setAttribute('data-cq-root','');}
   style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent=`html.clarity-quiet,html.clarity-quiet body{background:#08080a!important;margin:0!important;padding:0!important}
   html.clarity-quiet [data-cq-path]>:not([data-cq-path]):not([data-cq-root]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
@@ -76,7 +86,7 @@
   root.append(ui);dim=ui.querySelector('.dim');ui.querySelector('.title').textContent=parts.work||'읽는 중';ui.querySelector('.sub').textContent=(parts.episode||'')+'';ui.querySelector('.ep').textContent=parts.episode||'';
   const panel=ui.querySelector('.panel'),dock=ui.querySelector('.dockwrap'),scrim=ui.querySelector('.scrim'),rail0=ui.querySelector('.rail'),show=v=>{scrim.classList.toggle('hide',!v);/* 5.9.7: the progress rail shows only with the controls, never over the pictures while reading */rail0.classList.toggle('hide',!v);if(v){ui.querySelector('.prev').disabled=!navEl('prev');ui.querySelector('.next').disabled=!navEl('next');}panel.classList.toggle('hide',!v);dock.classList.toggle('hide',!v);clearTimeout(hideT);if(v)hideT=setTimeout(()=>{if(!auto)show(false);},4500);};
   ui.querySelector('.prev').disabled=!navEl('prev');ui.querySelector('.next').disabled=!navEl('next');
-  ui.querySelector('.prev').onclick=()=>press('prev');ui.querySelector('.next').onclick=()=>press('next');ui.querySelector('.list').onclick=()=>press('list');ui.querySelector('.info').onclick=()=>{stopAuto();/* 5.11.0 */const w=R.workInfo511?R.workInfo511():{title:work,...parts};const a=globalThis.browser||globalThis.chrome;try{const r=a.runtime.sendMessage({type:'clarity511-open-work',work:w});if(r&&r.catch)r.catch(()=>toast('작품 정보를 열지 못했습니다'));}catch{toast('작품 정보를 열지 못했습니다');}};
+  ui.querySelector('.prev').onclick=()=>press('prev');ui.querySelector('.next').onclick=()=>press('next');ui.querySelector('.list').onclick=()=>press('list');ui.querySelector('.info').onclick=async()=>{stopAuto();/* 5.11.0 */const w=R.workInfo511?R.workInfo511():{title:work,...parts};await R.shareComments518?.(w.work||w.title);const a=globalThis.browser||globalThis.chrome;try{const r=a.runtime.sendMessage({type:'clarity511-open-work',work:w});if(r&&r.catch)r.catch(()=>toast('작품 정보를 열지 못했습니다'));}catch{toast('작품 정보를 열지 못했습니다');}};
   const play=ui.querySelector('.play');play.onclick=()=>{if(auto)stopAuto();else startAuto();play.innerHTML=auto?ICON.pause:ICON.play;show(true);};
   slider(ui.querySelector('.sp'),speed,v=>{speed=Math.max(1,v);ui.querySelector('.sp .v').textContent=speed;save();show(true);});
   const brLabel=v=>v<20?'밝게':v<55?'보통':v<85?'어둡게':'야간';slider(ui.querySelector('.br'),bright,v=>{bright=v;dim.style.opacity=String(v/100*.6);ui.querySelector('.br .v').textContent=brLabel(v);save();show(true);});
@@ -182,5 +192,14 @@
  api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const n=c.settings.newValue?.quiet596===true;if(!n){flag(false);uncover();}if(!n&&on)off();else if(n&&!on){tries=0;tick();}}});
  /* 5.10.0: sites that change pages without loading a new document (logo, 목록) are followed by watching the address */
  let href=location.href;setInterval(()=>{if(location.href===href)return;href=location.href;if(on)off();if(localStorage.getItem('clarity597.quiet')==='1'&&!document.getElementById('cq-early')){const st=document.createElement('style');st.id='cq-early';st.textContent='html{background:#08080a!important}body{opacity:0!important}';(document.head||document.documentElement).append(st);setTimeout(()=>st.remove(),3000);}tries=0;setTimeout(tick,120);},250);addEventListener('popstate',()=>{});
+ let late=0,lateT=0;const again=()=>{if(on||tries===99||late>=24)return;clearTimeout(lateT);lateT=setTimeout(()=>{late++;start();},300);};
+ addEventListener('scroll',again,{passive:true});addEventListener('load',again);
+ /* 5.18.0: 문제 해결 > 조용한 화면 진단 */
+ api.runtime?.onMessage?.addListener((m,sn,reply)=>{if(m?.type!=='clarity518-quiet-diag')return;const run=async()=>{const st=(await store('get',['settings']))?.settings||{};const {loaded,all}=chapterImages();
+   const imgs=[...document.images].filter(i=>!i.closest('[data-cq-host]'));const desc=i=>{const r=i.getBoundingClientRect();const data=[...i.attributes].filter(a=>/^data-/.test(a.name)).map(a=>a.name+(looksImg(a.value)?'=img':'')).slice(0,3).join(',');return `${Math.round(r.width)}x${Math.round(r.height)} nat ${i.naturalWidth}x${i.naturalHeight} src=${(i.getAttribute('src')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,40)}${data?' ['+data+']':''}`;};
+   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.18.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
+    `상태: 실행=${on} · 모드=${mode||'-'} · 재시도=${tries}/${late}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
+    ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];return {ok:true,text:lines.join('\n')};};
+  const p=run().catch(e=>({ok:false,text:String(e?.message||e)}));if(typeof reply==='function'){p.then(reply);return true;}return p;});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick,{once:true});else tick();
 })();

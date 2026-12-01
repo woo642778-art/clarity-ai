@@ -45,10 +45,25 @@ var ClarityReader41=(()=>{'use strict';
   // 5.17.0: novel sites (북토끼 and the like) and novel pages; anything else is looked up as a comic first.
   const kind=/book|novel|노벨|소설/i.test(location.hostname+' '+location.pathname+' '+title+' '+meta('og:type'))?'novel':'';
   return {title,work:s.work,episode:s.episode,kind,og:meta('og:title'),heads,desc:meta('og:description')||meta('description')};}
+ /* 5.18.0: reader comments on the page being read (gnuboard #bo_vc, #viewcomment and the usual comment lists), for 작품 정보.
+    Only the comment text is kept: names, dates, buttons and links are dropped. Hidden comments (the quiet view hides them) are read too. */
+ function comments518(){const ROOT='#bo_vc,#viewcomment,#comment,#comments,#cmt,#reply,[id*="comment" i],[class*="comment" i],[id*="cmt" i],[class*="cmt" i],[class*="reply-list" i],[class*="reply_list" i]';
+  const BODY='.cmt_contents,.cmt-content,.cmt_content,.comment-content,.comment_content,.comment-text,.comment_text,.cmt-text,.cmt_text,.media-content,.reply-content,.reply_content,.co-content,[class*="comment-body" i],[class*="cmt_body" i]';
+  const roots=[...document.querySelectorAll(ROOT)].filter(e=>!e.closest('[data-cq-host],script,style,form,textarea')&&!e.matches('form,textarea,input,button'));if(!roots.length)return [];
+  let bodies=[];for(const r of roots)bodies.push(...r.querySelectorAll(BODY));
+  // Without known body classes: the leaf-most blocks inside the comment list.
+  if(!bodies.length)for(const r of roots)bodies.push(...[...r.querySelectorAll('li,article,p,div')].filter(e=>!e.querySelector('li,article,p,div')));
+  const UI=/^(?:답글|답변|신고|삭제|수정|추천|비추천|좋아요|싫어요|댓글|댓글\s*쓰기|로그인|더\s*보기|접기|펼치기|등록|취소|\d+)$/;
+  const out=[],seen=new Set();for(const b of new Set(bodies)){if(b.closest('form,textarea,[data-cq-host]'))continue;
+   let t=String(b.innerText||b.textContent||'').split('\n').map(x=>x.trim()).filter(x=>x&&!UI.test(x)&&!/^(?:\d{2,4}[.\-/]\d{1,2}([.\-/]\d{1,2})?|\d{1,2}:\d{2})/.test(x)&&!/^\d+\s*(?:분|시간|일|주|달|개월|년)\s*전$/.test(x)).join(' ');
+   if(/https?:\/\/|www\.|\.(?:com|net|kr|xyz|me)\b|텔레그램|카톡|문의/i.test(t))continue;/* links and contact lines are spam, not reader talk */t=t.replace(/\s+/g,' ').trim();if(t.length<2||t.length>400||seen.has(t))continue;seen.add(t);out.push(t.slice(0,240));if(out.length>=15)break;}
+  return out;}
+ // Handed to the work page through extension storage (too long for the address).
+ async function shareComments518(work){try{const items=comments518();if(!items.length)return 0;await storage('set',{clarityPageComments518:{work:String(work||'').slice(0,120),host:location.hostname,items,at:Date.now()}});return items.length;}catch{return 0;}}
  async function clearBookmarks(){await storage('set',{[BKEY]:[]});}
  async function removeBookmark(id){const list=await bookmarks();await storage('set',{[BKEY]:list.filter(b=>b.id!==id)});}
  async function bookmarkTarget(b){const u=url(b.url);if(!u)return b.url;const f=family(b.url);if(!f)return b.url;try{const idx=(await storage('get',['clarityFamily56:'+f]))?.['clarityFamily56:'+f]?.origins||{};let best=u.origin,bt=-1;for(const [o,t] of Object.entries(idx))if(t>bt&&url(o+'/')){best=o;bt=t;}return best===u.origin?b.url:best+u.pathname+u.search;}catch{return b.url;}}
  async function setBookmarkPending(b,target){await storage('set',{[PKEY]:{url:page(target),y:b.y,max:b.max,progress:b.progress,anchor:b.anchor,at:Date.now()}});}
  async function takeBookmarkPending(current){const v=(await storage('get',[PKEY]))?.[PKEY];if(!v||v.url!==current||!(Date.now()-v.at<60000))return null;await storage('set',{[PKEY]:null});if(!Number.isFinite(v.y)&&!Number.isFinite(v.progress))return null;return {url:v.url,y:Number.isFinite(v.y)?v.y:0,progress:v.progress,anchor:v.anchor,at:Date.now()};}
- return {storage,key,page,url,reader,landing,valid,load,write,family,migrate,bookmarks,addBookmark,removeBookmark,clearBookmarks,split595,bookmarkTarget,setBookmarkPending,takeBookmarkPending,workInfo511};
+ return {storage,key,page,url,reader,landing,valid,load,write,family,migrate,bookmarks,addBookmark,removeBookmark,clearBookmarks,split595,bookmarkTarget,setBookmarkPending,takeBookmarkPending,workInfo511,comments518,shareComments518};
 })();

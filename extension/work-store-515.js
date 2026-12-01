@@ -16,5 +16,8 @@ var ClarityWorkStore=(()=>{'use strict';
  async function recent(){return Object.values(await cache()).filter(v=>v.mode==='free'&&v.card?.found).sort((a,b)=>b.at-a.at).slice(0,12);}
  // The API key and AI settings of 5.11 to 5.14 are no longer used: remove them so no key stays on the device.
  (async()=>{try{const v=(await store('get',['clarityAI511']))?.clarityAI511;if(v)await store('remove',['clarityAI511']).catch(()=>store('set',{clarityAI511:null}));}catch{}})();
- return {workName,cached,putCache,recent,norm};
+ // 5.18.0: comments of the page being read, left by the content script when 작품 정보 was opened (kept 30 minutes).
+ async function pageComments(info){try{const v=(await store('get',['clarityPageComments518']))?.clarityPageComments518;if(!v||!(Date.now()-v.at<30*60e3)||!Array.isArray(v.items))return null;
+  const a=norm(v.work),b=norm(workName(info));if(!a||!b||!(a===b||a.includes(b)||b.includes(a)))return null;return {items:v.items.slice(0,15),host:v.host||'',at:v.at};}catch{return null;}}
+ return {workName,cached,putCache,recent,norm,pageComments};
 })();

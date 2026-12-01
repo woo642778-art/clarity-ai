@@ -69,6 +69,12 @@ var ClarityWorkFree=(()=>{'use strict';
  const ktTitles=k=>{const a=k?.attributes||{};return [...Object.values(a.titles||{}),a.canonicalTitle,...(a.abbreviatedTitles||[])].filter(Boolean);};
  const ktKind=k=>/novel/i.test(k?.attributes?.subtype||'')?'novel':'comic';
 
+ /* ---------- what readers say (5.18.0) ---------- */
+ const RVQ=`query($id:Int){Media(id:$id){reviews(perPage:3,sort:RATING_DESC){pageInfo{total} nodes{summary score rating ratingAmount siteUrl}}}}`;
+ async function reviews(id,signal){const r=(await gql(RVQ,{id:Number(id)},signal))?.data?.Media?.reviews;return {total:r?.pageInfo?.total||0,items:(r?.nodes||[]).filter(n=>n.summary).map(n=>({text:String(n.summary).slice(0,300),score:n.score,helpful:n.rating||0,votes:n.ratingAmount||0,url:n.siteUrl}))};}
+ async function reactions(k,signal){const p=new URLSearchParams();p.append('filter[mangaId]',k.id);p.append('sort','-upVotesCount');p.append('page[limit]','5');const j=await json('https://kitsu.io/api/edge/media-reactions?'+p,KH,signal);
+  const url='https://kitsu.app/manga/'+(k.attributes?.slug||k.id)+'/reactions';return {total:j?.meta?.count||0,url,items:(j?.data||[]).filter(x=>x.attributes?.reaction).map(x=>({text:String(x.attributes.reaction).slice(0,300),votes:x.attributes.upVotesCount||0}))};}
+
  /* ---------- names to try ---------- */
  /* 5.13.0: reading sites put their own name, episode numbers and tags like [완결] around the title, so several cleaned
     names are tried in turn (the detected name, og:title, headings, each part of the page title). */
@@ -128,7 +134,7 @@ var ClarityWorkFree=(()=>{'use strict';
  const english=t=>String(t||'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'').replace(/\((?:Source|From)[^)]*\)\s*$/i,'').replace(/\*\*.*$/s,'').replace(/\s+/g,' ').trim();
 
  async function profile(info,name,{signal}={}){const g=await gather(info,name,signal);const {a,k,w,d}=g;const ka=k?.attributes||{};
-  if(!a&&!w&&!k&&!d)return {mode:'free',v:518,kind:g.kind,card:{found:false,note:g.failed.includes('AniList')?'AniList에 연결하지 못했습니다. 잠시 후 다시 시도하고, DNS 차단 앱이 graphql.anilist.co 를 막고 있지 않은지 확인하세요.':'공개 자료에서 같은 제목의 작품을 찾지 못했습니다.'},candidates:g.candidates,failed:g.failed,researched:Date.now()};
+  if(!a&&!w&&!k&&!d)return {mode:'free',v:519,kind:g.kind,card:{found:false,note:g.failed.includes('AniList')?'AniList에 연결하지 못했습니다. 잠시 후 다시 시도하고, DNS 차단 앱이 graphql.anilist.co 를 막고 있지 않은지 확인하세요.':'공개 자료에서 같은 제목의 작품을 찾지 못했습니다.'},candidates:g.candidates,failed:g.failed,researched:Date.now()};
   const country=a?.countryOfOrigin||(/일본/.test(d?.description||'')?'JP':/중국/.test(d?.description||'')?'CN':/한국|대한민국/.test(d?.description||'')||ka.titles?.ko_kr?'KR':'');
   const format=a?.format||(ktKind(k)==='novel'||/소설|노벨/.test(d?.description||'')?'NOVEL':'MANGA');const kind=kindOf(format);
   const kr=country==='KR';
@@ -168,10 +174,12 @@ var ClarityWorkFree=(()=>{'use strict';
   const card={found:true,title,kind,kind_label:kindLabel(format,country),alt_titles:alt,authors,platform:platforms.join(' · '),publishers:d?.publishers||[],status,episodes,start_year:year?String(year):'',genres,ratings,
    synopsis:ko?.text||'',synopsis_source:ko?.source||'',synopsis_en:ko?'':clip(sentences(en,4),520),original_source:src?'AniList':wikiNovel?'위키백과':origStaff.length?'AniList 원작자 표기':'',hooks:tags.length?[tags.join(' · ')]:[],original,adaptations,similar,other,official_url:official,
    note:[g.fuzzy?`페이지 제목과 조금 달라 ‘${title}’(으)로 찾았습니다. 다른 작품이면 위 칸에서 이름을 고쳐 주세요.`:'',g.failed.length?g.failed.join(', ')+'에 연결하지 못해 그 자료는 빠졌습니다.':''].filter(Boolean).join(' '),popularity:a?.popularity||0,sources};
+  const [rvR,rcR]=await Promise.allSettled([a?reviews(a.id,signal):null,k?reactions(k,signal):null]);for(const r of [rvR,rcR])if(r.status==='rejected')soft(r.reason);
+  card.reviews=rvR.value||null;card.reactions=rcR.value||null;
   const cover=a?.coverImage?.large||ka.posterImage?.medium||'';
   const anilistLite={id:a?.id||0,url:a?.siteUrl||'',cover,color:a?.coverImage?.color||'',score:a?.averageScore,popularity:a?.popularity||0,titles:a?aniTitles(a).slice(0,6):ktTitles(k).slice(0,6)};
   const links=krLinks.map(l=>({site:PLATFORM[l.site]||l.site,url:l.url}));if(!links.length&&d?.official)links.push({site:'공식 사이트',url:d.official});
-  return {mode:'free',v:518,kind,card,anilist:anilistLite,links,researched:Date.now()};}
+  return {mode:'free',v:519,kind,card,anilist:anilistLite,links,researched:Date.now()};}
 
  /* ---------- rating summary (5.15.0) ---------- */
  function ratingSummary(c){const rs=c?.ratings||[];if(!rs.length)return c?.popularity?`AniList와 Kitsu에 아직 평점이 집계되지 않았습니다. 새로 시작했거나 평가한 사람이 적은 작품은 점수가 표시되지 않습니다 (AniList 관심 등록 ${Number(c.popularity).toLocaleString('ko-KR')}명).`:'공개된 평점이 없습니다.';

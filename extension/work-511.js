@@ -10,7 +10,7 @@
  const siteName=u=>{const h=host(u);for(const [k,v] of Object.entries(SITE))if(h===k||h.endsWith('.'+k))return v;return h;};
  const show=(id,v)=>{$(id).hidden=!v;};
  const bg=(node,url,color)=>{node.style.backgroundImage=url?`url("${String(url).replace(/"/g,'%22')}")`:'';node.style.backgroundColor=color||'';};
- const WORK=['hero','official','ratingBlock','factsBlock','synopsisBlock','similarBlock','sourcesBlock'];
+ const WORK=['hero','official','ratingBlock','factsBlock','synopsisBlock','talkBlock','similarBlock','sourcesBlock'];
  function clearView(){for(const id of [...WORK,'other','results','pickBlock','error','kindSeg','fresh','rank','recent','live','skeleton'])show(id,false);}
  const working=t=>{clearView();show('live',true);show('skeleton',true);$('liveText').textContent=t;};
 
@@ -40,20 +40,32 @@
   const ot=$('other');if(c.other?.title){ot.textContent=`${c.other.label} 정보 보기`;ot.onclick=()=>lookup(c.other.title,c.other.kind);}show('other',!!c.other?.title);
   const syn=c.synopsis||c.synopsis_en||'';$('synopsis').textContent=syn;$('synopsisHead').textContent=c.synopsis||!c.synopsis_en?'줄거리':'영문 소개';
   $('synopsisFrom').textContent=c.synopsis_source?c.synopsis_source+' 기준':c.synopsis_en&&!c.synopsis?'한국어 소개를 찾지 못해 영문 소개를 보여 줍니다':'';show('synopsisBlock',!!syn);
+  talk(e);
   const si=$('similar');si.textContent='';for(const s of c.similar||[]){const b=el('button','fw simc');b.type='button';b.append(el('b','',s.title),el('span','',s.reason));b.onclick=()=>lookup(s.title,s.kind);si.append(b);}show('similarBlock',si.children.length>0);
   const so=$('sources');so.textContent='';const seen=new Set();for(const s of c.sources||[]){if(!/^https?:/.test(s.url)||seen.has(s.url))continue;seen.add(s.url);so.append(link(s.url,siteName(s.url)));}
   $('note').textContent=c.note||'';show('note',!!c.note);
   const m=$('meta');m.textContent=`공개 자료로 정리 · ${new Date(e.researched||Date.now()).toLocaleDateString('ko-KR')} · `;const again=el('button','','새로 고침');again.type='button';again.onclick=()=>build(true);m.append(again);show('sourcesBlock',true);}
 
+ /* ---------- 독자 반응 (5.18.0) ---------- */
+ function talk(e){const c=e.card||{};const sc=e.comments?.items||[];const sq=$('siteQuotes');sq.textContent='';
+  sc.forEach((t,i)=>{const li=el('li','',t);if(i>=5)li.hidden=true;sq.append(li);});show('siteMore',sc.length>5);$('siteMore').onclick=()=>{for(const li of sq.children)li.hidden=false;show('siteMore',false);};
+  $('siteFrom').textContent=sc.length?`${e.comments.host||'읽던 사이트'}에서 작품 정보를 열 때 그 페이지에 달려 있던 댓글입니다. 다른 독자의 글이라 스포일러가 있을 수 있습니다.`:'';show('siteTalk',sc.length>0);
+  const rv=$('reviews');rv.textContent='';for(const r of c.reviews?.items||[]){const a=link(r.url,'','rv');a.append(el('b','',r.text),el('span','',[r.score!=null?`${r.score}점`:'',r.votes?`추천 ${r.helpful}/${r.votes}`:''].filter(Boolean).join(' · ')));rv.append(a);}
+  if(e.anilist?.url&&c.reviews?.total>(c.reviews?.items||[]).length&&c.reviews.items.length)rv.append(link(e.anilist.url+'/reviews',`리뷰 ${c.reviews.total}개 모두 보기`,'link'));
+  show('reviewTalk',(c.reviews?.items||[]).length>0);
+  const rc=$('reacts');rc.textContent='';for(const r of c.reactions?.items||[]){const li=el('li','',r.text);if(r.votes)li.append(el('small','',`공감 ${r.votes}`));rc.append(li);}show('reactTalk',(c.reactions?.items||[]).length>0);
+  show('talkBlock',sc.length>0||(c.reviews?.items||[]).length>0||(c.reactions?.items||[]).length>0);}
+ async function withComments(e){const pc=await S.pageComments(info);if(pc&&(!e.comments||pc.at>(e.comments.at||0))){e.comments=pc;S.putCache(info,{comments:pc}).catch(()=>{});}return e;}
+
  async function build(force){if(busy)return;busy=true;view='work';working('AniList · Kitsu · 위키백과에서 찾는 중');ctrl?.abort();ctrl=new AbortController();
-  try{const e=await F.profile(info,S.workName(info),{signal:ctrl.signal});await S.putCache(info,e);busy=false;if(view==='work')render(e);if(force)toast('새로 고쳤습니다.');}
+  try{const e=await F.profile(info,S.workName(info),{signal:ctrl.signal});const old=await S.cached(info);if(old?.comments)e.comments=old.comments;await withComments(e);await S.putCache(info,e);busy=false;if(view==='work')render(e);if(force)toast('새로 고쳤습니다.');}
   catch(e){busy=false;if(e?.name==='AbortError')return;const old=await S.cached(info);if(old?.mode==='free'&&old.card?.found){render(old);toast('새로 고치지 못했습니다.');return;}
    clearView();show('error',true);$('errorText').textContent='공개 자료를 불러오지 못했습니다. 인터넷 연결이나 DNS 차단 앱을 확인하세요.';}
   finally{busy=false;}}
  async function openWork(){show('goHome',true);const e=await S.cached(info);
   // Profiles saved by older versions (or by the removed AI mode) are rebuilt.
-  const ok=e?.mode==='free'&&e.v===518&&Date.now()-(e.researched||0)<FREE_DAYS*864e5;
-  if(ok){render(e);S.putCache(info,{}).catch(()=>{});return;}build(false);}
+  const ok=e?.mode==='free'&&e.v===519&&Date.now()-(e.researched||0)<FREE_DAYS*864e5;
+  if(ok){render(await withComments(e));S.putCache(info,{}).catch(()=>{});return;}build(false);}
 
  /* ---------- home ---------- */
  function card(f){const b=el('button','fw');b.type='button';const i=el('i');bg(i,f.cover,f.color);if(f.score)i.append(el('em','',f.score));b.append(i,el('b','',f.title),el('span','',f.meta||''));b.onclick=()=>lookup(f.title,f.kind);return b;}

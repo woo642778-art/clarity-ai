@@ -113,3 +113,15 @@ main{padding:10px 16px;display:flex;flex-direction:column;gap:18px}
 .kinds button{padding:9px 0;font-size:14px}
 .other{width:100%;margin-top:-8px}
 .chip.kind{background:var(--accent);color:var(--accent-text);font-weight:600}
+/* 5.18.0: 독자 반응 */
+.talk+.talk{margin-top:16px}
+.talk h4{margin:0 0 8px;font-size:14px;font-weight:600}
+.talk h4 small{font-weight:400;font-size:12px;color:var(--faint);margin-left:4px}
+.quotes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.quotes li{padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.quotes li small{display:block;margin-top:4px;font-size:11px;color:var(--faint)}
+.reviews{display:flex;flex-direction:column;gap:6px}
+.rv{display:block;text-decoration:none;padding:11px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.rv b{display:block;font-size:14px;font-weight:600;line-height:1.45}
+.rv span{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
+.link{border:0;background:none;padding:8px 0 0;color:var(--muted);font-size:13px;text-decoration:underline;cursor:pointer}
