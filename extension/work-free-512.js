@@ -1,0 +1,94 @@
+/* Clarity 5.12.0: work information without an API key.
+   Public sources that need no key and accept requests from a browser: AniList (GraphQL) and Korean Wikipedia (MediaWiki API),
+   plus the reading site's own description. (MangaUpdates refuses every request that carries an Origin header, so it cannot be
+   used from an extension.) A source is used only when one of its titles matches the work name exactly, so a similar title is never
+   shown as this work; when nothing matches, the closest titles are offered to pick from. Questions are answered from the
+   gathered facts with the source linked; anything the facts do not cover is said plainly instead of guessed. */
+var ClarityWorkFree=(()=>{'use strict';
+ const norm=t=>String(t||'').toLowerCase().normalize('NFKC').replace(/\((?:소설|novel|웹툰|webtoon|만화|manhwa)\)/g,'').replace(/(?:\s|^)(?:완결|최신화|무료|웹툰)$/,'').replace(/[\s\-–—:|·.,!?'"“”‘’()[\]{}<>~]/g,'');
+ const STATUS={RELEASING:'연재 중',FINISHED:'완결',HIATUS:'휴재',NOT_YET_RELEASED:'연재 예정',CANCELLED:'연재 중단'};
+ const GENRE={Action:'액션',Adventure:'모험',Comedy:'코미디',Drama:'드라마',Ecchi:'에치',Fantasy:'판타지',Horror:'공포',Mahou:'마법소녀','Mahou Shoujo':'마법소녀',Mecha:'메카',Music:'음악',Mystery:'미스터리',Psychological:'심리',Romance:'로맨스','Sci-Fi':'SF','Slice of Life':'일상',Sports:'스포츠',Supernatural:'초자연',Thriller:'스릴러',Josei:'여성향',Seinen:'청년',Shoujo:'소녀',Shounen:'소년','Martial Arts':'무협',Historical:'시대극','School Life':'학원',Tragedy:'비극',Yaoi:'BL',Yuri:'GL','Shounen Ai':'BL','Shoujo Ai':'GL',Harem:'하렘',Gender_Bender:'성전환','Gender Bender':'성전환',Mature:'성인',Adult:'성인',Smut:'성인'};
+ const PLATFORM={'Naver Webtoon':'네이버웹툰','Naver Series':'네이버 시리즈','Kakao Webtoon':'카카오웹툰','KakaoPage':'카카오페이지','Kakao Page':'카카오페이지','Daum Webtoon':'다음웹툰','Lezhin':'레진코믹스','Lezhin Comics':'레진코믹스','Ridibooks':'리디','RIDI':'리디','Bomtoon':'봄툰','Toptoon':'탑툰','Mr. Blue':'미스터블루','Toomics':'투믹스','KToon':'케이툰','Ktoon':'케이툰','ONESTORE':'원스토어','Bufftoon':'버프툰','Peanutoon':'피너툰'};
+ const TAG={'Time Manipulation':'시간 조작',Survival:'생존',Apocalypse:'종말','Post-Apocalyptic':'포스트 아포칼립스',Reincarnation:'환생',Isekai:'이세계',Regression:'회귀','Time Loop':'타임 루프',Revenge:'복수','Video Games':'게임',Dungeon:'던전','Male Protagonist':'남자 주인공','Female Protagonist':'여자 주인공',Villainess:'악역 영애',Magic:'마법',Murim:'무림',Cultivation:'수련','Office Lady':'직장','Workplace':'직장',Gods:'신',Monsters:'몬스터','Super Power':'초능력',Swordplay:'검술',Tragedy:'비극','Love Triangle':'삼각관계',Josei:'여성향',Nobility:'귀족',Royalty:'왕족','School':'학교',Gangs:'조폭',Crime:'범죄',Zombie:'좀비',Military:'군대',Politics:'정치','Coming of Age':'성장','Found Family':'유사 가족','Kingdom Management':'영지 경영',Mythology:'신화',Writing:'작가','Fake Relationship':'계약 연애',Rehabilitation:'재활','Contract':'계약'};
+ const ROLE=r=>/original/i.test(r)?'원작':/story\s*&\s*art/i.test(r)?'글·그림':/story/i.test(r)?'글':/art/i.test(r)?'그림':'';
+ const clip=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n).replace(/[^.!?。다요]*$/,'').trim()||t.slice(0,n):t;};
+ const sentences=(t,n)=>{const parts=String(t||'').replace(/\s+/g,' ').trim().match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g)||[];return parts.slice(0,n).join(' ').trim();};
+ async function json(url,opt,signal){const r=await fetch(url,{...opt,signal});if(!r.ok)throw Error(new URL(url).hostname+' '+r.status);return r.json();}
+
+ /* ---------- AniList ---------- */
+ const AQ=`query($s:String){Page(perPage:6){media(search:$s,type:MANGA,sort:SEARCH_MATCH){id siteUrl countryOfOrigin format status chapters volumes averageScore meanScore popularity startDate{year} endDate{year} title{romaji english native} synonyms genres description(asHtml:false) coverImage{large color} externalLinks{url site language type} tags{name rank isMediaSpoiler isGeneralSpoiler} staff(perPage:6){edges{role node{name{full native} siteUrl}}} relations{edges{relationType node{type format status title{native english romaji} siteUrl}}} recommendations(perPage:6,sort:RATING_DESC){nodes{rating mediaRecommendation{title{native english romaji} siteUrl countryOfOrigin format}}}}}}`;
+ async function anilist(name,signal){const j=await json('https://graphql.anilist.co',{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({query:AQ,variables:{s:name}})},signal);return j?.data?.Page?.media||[];}
+ const aniTitles=m=>[m.title?.native,m.title?.english,m.title?.romaji,...(m.synonyms||[])].filter(Boolean);
+ const aniName=t=>t?.native||t?.english||t?.romaji||'';
+
+ /* ---------- Korean Wikipedia ---------- */
+ async function wikipedia(name,signal){const u='https://ko.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',generator:'search',gsrsearch:name,gsrlimit:'4',prop:'extracts|info',exintro:'1',explaintext:'1',exlimit:'4',inprop:'url',format:'json',formatversion:'2',origin:'*'});
+  const j=await json(u,{headers:{'Api-User-Agent':'Clarity-Orion-extension (webtoon information page)'}},signal);return (j?.query?.pages||[]).sort((a,b)=>(a.index||0)-(b.index||0));}
+
+ /* ---------- gather ---------- */
+ async function gather(info,name,signal){const n=norm(name);const [ani,wiki]=await Promise.allSettled([anilist(name,signal),wikipedia(name,signal)]);const failed=[];
+  const A=ani.status==='fulfilled'?ani.value:[],K=wiki.status==='fulfilled'?wiki.value:[];
+  if(ani.status==='rejected')failed.push('AniList');if(wiki.status==='rejected')failed.push('위키백과');
+  const a=A.find(m=>aniTitles(m).some(t=>norm(t)===n))||null;
+  const w=K.find(p=>{const t=norm(String(p.title||'').replace(/\s*\(.*?\)\s*$/,''));return t===n;})||null;
+  
+  const candidates=[];if(!a&&!w){const seen=new Set();for(const t of A.filter(m=>m.countryOfOrigin==='KR').map(m=>m.title?.native||aniName(m.title))){const k=norm(t);if(!t||seen.has(k))continue;seen.add(k);candidates.push(t);if(candidates.length>=5)break;}}
+  return {a,w,failed,candidates};}
+
+ function koreanSynopsis(info,w){if(w?.extract){const s=sentences(w.extract,4);if(s.length>30)return {text:clip(s,460),source:'위키백과',url:w.fullurl||''};}
+  const d=String(info?.desc||'').trim();if(d.length>=40&&!/무료|사이트|바로\s*가기|최신화|업데이트|토렌트|다시보기/.test(d))return {text:clip(d,460),source:'보던 사이트의 소개',url:''};return null;}
+ const english=t=>String(t||'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'').replace(/\((?:Source|From)[^)]*\)\s*$/i,'').replace(/\*\*.*$/s,'').replace(/\s+/g,' ').trim();
+
+ async function profile(info,name,{signal}={}){const g=await gather(info,name,signal);const {a,w}=g;
+  if(!a&&!w)return {mode:'free',card:{found:false,note:g.failed.length===2?'공개 자료 사이트에 연결하지 못했습니다. DNS 차단 앱이 막고 있지 않은지 확인하세요.':'공개 자료에서 같은 제목의 작품을 찾지 못했습니다.'},candidates:g.candidates,failed:g.failed,researched:Date.now(),chat:[]};
+  const title=a?.title?.native||w?.title?.replace(/\s*\(.*?\)\s*$/,'')||name;
+  const authors=[];const seenA=new Set();
+  for(const e of a?.staff?.edges||[]){const nm=e.node?.name?.native||e.node?.name?.full;const role=ROLE(e.role||'');if(!nm||seenA.has(nm)||!role)continue;seenA.add(nm);authors.push({role,name:nm,url:e.node?.siteUrl||''});}
+  const ORDER={'원작':0,'글':1,'글·그림':1,'그림':2};authors.sort((x,y)=>(ORDER[x.role]??3)-(ORDER[y.role]??3));
+  const krLinks=(a?.externalLinks||[]).filter(l=>l.language==='Korean'&&l.type==='STREAMING');
+  const platforms=[...new Set([...krLinks.map(l=>PLATFORM[l.site]||l.site)])].slice(0,3);
+  const done=a?.status==='FINISHED';const status=a?STATUS[a.status]||'':'';
+  const episodes=done&&a?.chapters?`총 ${a.chapters}화`:'';
+  const genres=[...new Set([...(a?.genres||[])].map(g=>GENRE[g]||g))].slice(0,5);
+  const tags=(a?.tags||[]).filter(t=>!t.isMediaSpoiler&&!t.isGeneralSpoiler&&t.rank>=60&&TAG[t.name]).slice(0,4).map(t=>TAG[t.name]);
+  const ratings=[];if(a&&Number.isFinite(a.averageScore))ratings.push({source:'AniList',score:(a.averageScore/10).toFixed(1),scale:'10',url:a.siteUrl,votes:a.popularity});
+  const ko=koreanSynopsis(info,w);const en=english(a?.description||'');
+  const src=(a?.relations?.edges||[]).find(e=>e.relationType==='SOURCE');
+  // The source novel is rarely linked on AniList; a staff credit for the original story or a Wikipedia intro that calls it a web novel shows it exists.
+  const origStaff=(a?.staff?.edges||[]).filter(e=>/original/i.test(e.role||'')).map(e=>e.node?.name?.native||e.node?.name?.full).filter(Boolean);
+  const wikiNovel=w?.extract&&/웹\s?소설|장편\s?소설|라이트\s?노벨/.test(sentences(w.extract,1));
+  const original=src?`${aniName(src.node.title)}${src.node.format==='NOVEL'?' (소설)':''}`:wikiNovel?`웹소설 《${title}》${origStaff.length?' (작가 '+origStaff.join(', ')+')':''}`:origStaff.length?`원작 있음 (원작자 ${origStaff.join(', ')})`:'';
+  const adaptations=(a?.relations?.edges||[]).filter(e=>e.relationType==='ADAPTATION'&&e.node?.type==='ANIME').map(e=>`애니메이션 ${e.node.title?.english||e.node.title?.romaji||aniName(e.node.title)}${e.node.status==='NOT_YET_RELEASED'?' (방영 예정)':''}`).slice(0,3);
+  const similar=[];const seenS=new Set([norm(title)]);
+  for(const r of a?.recommendations?.nodes||[]){const m=r.mediaRecommendation;if(!m)continue;const t=m.countryOfOrigin==='KR'?aniName(m.title):(m.title?.english||aniName(m.title));if(!t||seenS.has(norm(t)))continue;seenS.add(norm(t));similar.push({title:t,reason:'AniList 독자들이 함께 추천',url:m.siteUrl});if(similar.length>=4)break;}
+  const sources=[];if(a)sources.push({title:'AniList',url:a.siteUrl});if(w?.fullurl)sources.push({title:'위키백과',url:w.fullurl});
+  const alt=[...new Set([a?.title?.english,a?.title?.romaji].filter(t=>t&&norm(t)!==norm(title)))].slice(0,2);
+  const year=a?.startDate?.year||'';
+  const card={found:true,title,alt_titles:alt,authors,platform:platforms.join(' · '),status,schedule:'',episodes,start_year:year?String(year):'',genres,age_rating:'',ratings,
+   synopsis:ko?.text||'',synopsis_source:ko?.source||'',synopsis_en:ko?'':clip(sentences(en,4),520),original_source:src?'AniList':wikiNovel?'위키백과':origStaff.length?'AniList 원작자 표기':'',hooks:tags.length?[tags.join(' · ')]:[],original,adaptations,similar,official_url:krLinks[0]?.url||'',note:g.failed.length?g.failed.join(', ')+'에 연결하지 못해 그 자료는 빠졌습니다.':'',sources};
+  const anilistLite=a?{id:a.id,url:a.siteUrl,cover:a.coverImage?.large||'',color:a.coverImage?.color||'',score:a.averageScore,popularity:a.popularity,titles:aniTitles(a).slice(0,6)}:null;
+  return {mode:'free',card,anilist:anilistLite,links:krLinks.map(l=>({site:PLATFORM[l.site]||l.site,url:l.url})),researched:Date.now(),chat:[]};}
+
+ /* ---------- answers from the gathered facts ---------- */
+ const list=xs=>xs.map(x=>'- '+x).join('\n');
+ function answer(entry,question,{episode,spoilers}={}){const c=entry.card||{},q=String(question||'');const cites=[];const cite=(url,title)=>{if(url&&!cites.some(x=>x.url===url))cites.push({url,title});};
+  const parts=[];const has=re=>re.test(q);
+  if(has(/다른\s*작품|전작|차기작/)){const au=c.authors||[];if(au.length){parts.push('작가는 다음과 같습니다. 각 작가의 다른 작품 목록은 링크에서 볼 수 있습니다.\n'+list(au.map(x=>`${x.name}${x.role?' ('+x.role+')':''}`)));au.forEach(x=>cite(x.url,x.name));}else parts.push('작가의 다른 작품은 공개 자료에서 확인하지 못했습니다.');}
+  else if(has(/작가|누가|그린|그림|글\s*작가|작화|원작자/)){parts.push(c.authors?.length?'**'+c.authors.map(a=>`${a.role} ${a.name}`).join(', ')+'**':'작가 정보를 확인하지 못했습니다.');}
+  if(has(/완결|연재|몇\s*화|회차|요일|언제|휴재|끝났|업데이트/)){const s=[c.status&&`상태: **${c.status}**`,c.episodes&&`회차: ${c.episodes}`,c.platform&&`연재처: ${c.platform}`].filter(Boolean);parts.push(s.length?list(s):'연재 상태를 확인하지 못했습니다.');if(has(/요일|언제/))parts.push('연재 요일은 공개 자료에 없어 확인하지 못했습니다. 공식 페이지에서 볼 수 있습니다.');if(c.official_url)cite(c.official_url,'공식');}
+  if(has(/원작|소설|웹소설/)){parts.push(c.original?`원작: **${c.original}**${c.original_source?` (${c.original_source} 기준)`:''}`:'공개 자료에 원작 정보가 없습니다. 원작 없이 웹툰으로 시작한 작품일 수 있지만 확인하지는 못했습니다.');}
+  if(has(/애니|드라마|영화|영상화|실사|게임/)){parts.push(c.adaptations?.length?list(c.adaptations):'공개 자료(AniList)에 등록된 애니메이션은 없습니다. 드라마나 영화는 이 자료로 확인할 수 없습니다.');}
+  if(has(/비슷|추천|같은\s*작품|볼\s*만한/)){parts.push(c.similar?.length?list(c.similar.map(s=>`**${s.title}**: ${s.reason}`)):'추천할 만한 작품을 공개 자료에서 찾지 못했습니다.');}
+  if(has(/평점|점수|별점|평가|인기|재밌/)){parts.push(c.ratings?.length?list(c.ratings.map(r=>`${r.source}: **${r.score}/${r.scale}**${r.votes?` (${r.source==='AniList'?'관심 등록':'평가'} ${Number(r.votes).toLocaleString('ko-KR')}명)`:''}`)):'공개 자료에서 평점을 찾지 못했습니다.');c.ratings?.forEach(r=>cite(r.url,r.source));}
+  if(has(/장르|분위기|어떤\s*작품|키워드/)){parts.push([c.genres?.length&&'장르: '+c.genres.join(', '),c.hooks?.[0]&&'키워드: '+c.hooks[0]].filter(Boolean).join('\n')||'장르 정보를 확인하지 못했습니다.');}
+  if(has(/어디서|공식|보는\s*곳|플랫폼|정식/)){const ls=entry.links||[];parts.push(ls.length?'정식 연재처:\n'+list(ls.map(l=>l.site)):c.platform?'연재처: '+c.platform:'정식 연재처를 확인하지 못했습니다.');ls.forEach(l=>cite(l.url,l.site));}
+  if(has(/줄거리|내용|요약|스토리|무슨/)){if(c.synopsis){parts.push(c.synopsis+(c.synopsis_source?`\n(${c.synopsis_source} 기준)`:''));}else if(c.synopsis_en)parts.push('한국어 소개는 찾지 못했고, 영문 소개는 다음과 같습니다.\n'+c.synopsis_en);else parts.push('줄거리를 공개 자료에서 찾지 못했습니다.');
+   if(episode&&!spoilers&&has(/까지|지금|현재/))parts.push(`${episode}까지의 전개는 공개 자료에 회차별로 정리되어 있지 않아 기본 모드에서는 요약하지 못합니다.`);}
+  if(has(/등장인물|캐릭터|주인공|누구야|관계/)&&!parts.length)parts.push('등장인물과 관계는 공개 자료에 정리되어 있지 않아 기본 모드에서는 답하지 못합니다.');
+  if(!parts.length)parts.push('기본 모드는 공개 자료에 있는 정보(작가, 연재 상태, 원작, 애니메이션, 평점, 장르, 정식 연재처, 비슷한 작품, 소개)만으로 답합니다. 이 질문은 그 범위를 벗어나 답하지 못했습니다. 자유로운 질문은 AI를 연결하면 답할 수 있습니다.');
+  for(const s of c.sources||[])if(cites.length<4)cite(s.url,s.title);
+  return {q,a:parts.join('\n\n'),cites,at:Date.now(),local:true};}
+
+ const QUICK=[['작가','작가가 누구야?'],['연재·완결','연재 중이야, 완결됐어?'],['원작','원작이 있어?'],['애니메이션','애니나 영상화된 적 있어?'],['평점','평점은 어때?'],['비슷한 작품','비슷한 작품 추천해 줘'],['정식 연재처','어디서 정식으로 볼 수 있어?'],['작가의 다른 작품','작가의 다른 작품 알려 줘']];
+ return {profile,answer,QUICK,norm};
+})();

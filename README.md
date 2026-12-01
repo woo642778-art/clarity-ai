@@ -1,6 +1,6 @@
 # Clarity AI Orion
 
-Orion iOS용 온디바이스 이미지 품질 개선 확장 프로그램. 개발 기준 버전: v5.11.0 (experimental). Orion iOS 설치는 [Orion 설치 가이드](docs/ORION_INSTALL.md)를 참고하세요.
+Orion iOS용 온디바이스 이미지 품질 개선 확장 프로그램. 개발 기준 버전: v5.12.0 (experimental). Orion iOS 설치는 [Orion 설치 가이드](docs/ORION_INSTALL.md)를 참고하세요.
 
 ## Quick start / 리빌드
 
@@ -16,7 +16,7 @@ python scripts/build.py
 
 macOS/Linux에서 Python 명령이 python3인 경우 python 대신 python3를 사용하세요. Windows에서는 py -3 scripts/build.py도 가능합니다.
 
-Output: dist/Clarity_AI_Orion_iOS_v5.11.0-public-esr.zip (Orion iOS 권장: `python scripts/build.py --lite` → dist/Clarity_AI_Orion_iOS_v5.11.0-lite.zip, 약 13 MB)
+Output: dist/Clarity_AI_Orion_iOS_v5.12.0-public-esr.zip (Orion iOS 권장: `python scripts/build.py --lite` → dist/Clarity_AI_Orion_iOS_v5.12.0-lite.zip, 약 13 MB)
 
 **Important:** 공개 재현 빌드는 원본 ESR 모델과 동일한 계열의 고정된 공개 FP32 Real-ESRGAN x4plus anime 6B ONNX 내보내기를 사용합니다. 이 모델의 SHA-256은 기존 배포본과 다릅니다. 나머지 13개 외부 자산의 원본 해시와 37개 소스 파일의 Git blob 해시를 검증합니다. [2026-11-29 GitHub Actions 검증](https://github.com/woo642778-art/clarity-ai/actions/runs/46269414806): 신규 체크아웃, 37개 소스 검증, 의존성 다운로드, 설치 ZIP 생성, 실제 ESR 4배 CPU 추론, 동일 러너에서 반복 빌드 ZIP SHA-256 일치까지 모두 통과했습니다. 이후 실행 상태는 [Actions](https://github.com/woo642778-art/clarity-ai/actions/workflows/build.yml)에서 확인하세요. 이전 원본 ZIP과 완전히 동일한 파일 구성 및 모델이 필요하면 아래의 선택적 원본 복원 모드를 사용합니다. 실제 Orion iOS 품질/동작은 별도 검증 대상입니다.
 
@@ -47,7 +47,7 @@ Extract the generated ZIP; manifest.json must be at the root. On a desktop Chrom
 
 | Path | Purpose |
 | --- | --- |
-| extension/ | v5.11.0 source, manifest, UI, engine, embedded WASM and notices |
+| extension/ | v5.12.0 source, manifest, UI, engine, embedded WASM and notices |
 | build-lock.json | Original source identities and pinned model/runtime dependency hashes |
 | scripts/build.py | Source checking, dependency download, cache and reproducible ZIP packaging |
 | scripts/smoke.py | Real ONNX ESR inference smoke test |
@@ -58,7 +58,7 @@ Extract the generated ZIP; manifest.json must be at the root. On a desktop Chrom
 
 ## Features and limitations
 
-Spatial interpolation, lightweight CNN, Anime4K, ONNX super-resolution; manual watermark/region removal (box selection, MI-GAN); webtoon information and spoiler-aware questions (Claude with web search on official and reference sites, user-supplied API key); WebGL2/WASM/Canvas rendering; reading continuity; ad, popup and redirect blocking that is always on; a plain three-option panel. v5.11.0 keeps the fixes for the 403 original retrieval, repeated calibration markers and tile colour seams described in the changelog; on-device behaviour is still unverified. Historic simulated tests are not proof of device reliability. Server restrictions and browser capture permissions must be respected.
+Spatial interpolation, lightweight CNN, Anime4K, ONNX super-resolution; manual watermark/region removal (box selection, MI-GAN); webtoon information and questions (AniList and Korean Wikipedia without a key; optional Claude research with web search using the user's own API key); WebGL2/WASM/Canvas rendering; reading continuity; ad, popup and redirect blocking that is always on; a plain three-option panel. v5.12.0 keeps the fixes for the 403 original retrieval, repeated calibration markers and tile colour seams described in the changelog; on-device behaviour is still unverified. Historic simulated tests are not proof of device reliability. Server restrictions and browser capture permissions must be respected.
 
 Read [Architecture](docs/ARCHITECTURE.md), [Development history](docs/CHANGELOG.md), [Known issues](docs/KNOWN_ISSUES.md), [Build guide](docs/BUILD.md), [Model inventory](docs/MODELS.md), and [Recovery notes](docs/RECOVERY.md).
 
