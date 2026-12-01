@@ -1,11 +1,11 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.9.2';
+const BUILD='5.9.3';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
 const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,...ALWAYS};
 const MODES={'uhd-live':'가장 빠르게 4K로 표시합니다. 빠르게 넘겨 볼 때 좋습니다.',uhd:'스크롤을 따라가며 4K로 표시합니다. 대부분의 경우 이 설정이 좋습니다.','uhd-detail':'선과 글자를 가장 정밀하게 복원합니다. 처리가 조금 느립니다.'};
-// Modes removed from the panel in 5.9.2 map to the nearest remaining one.
+// Modes removed from the panel in 5.9.3 map to the nearest remaining one.
 const LEGACY={fast:'uhd-live',ai:'uhd',strong:'uhd'};
 let settings={...defaults},tab,busy=false,noteUntil=0,connected=false,healTried=false;
 
@@ -84,7 +84,7 @@ async function status(){
 
 async function consentInit(){
  if(!tab?.url)return;const u=new URL(tab.url),el=$('captureConsent'),prefs=await storageCall('get',['captureSites']);
- const reader=/(?:^|\.)(?:blacktoon|newtoki|manatoki|booktoki|toonkor|marumaru|copytoon|toonsarang|funbe|wfwf|jmana|webtoon|webtoons|toontoki|toonily|mangadex|mangatoon|mangakakalot|manganato|mangafire|mangareader)[a-z0-9-]*\./i.test(u.hostname)||/\/(?:webtoon|webtoons|manga|manhwa|comic|comics)(?:\/|$)/i.test(u.pathname);
+ const reader=/(?:^|\.)(?:blacktoon|newtoki|manatoki|booktoki|toonkor|marumaru|copytoon|toonsarang|funbe|wfwf|jmana|toki\d+(?=\.)|webtoon|webtoons|toontoki|toonily|mangadex|mangatoon|mangakakalot|manganato|mangafire|mangareader)[a-z0-9-]*\./i.test(u.hostname)||/\/(?:webtoon|webtoons|manga|manhwa|comic|comics)(?:\/|$)/i.test(u.pathname);
  el.checked=reader?prefs?.captureSites?.[u.origin]!==false:prefs?.captureSites?.[u.origin]===true;el.disabled=!/^https?:$/.test(u.protocol);
  el.onchange=async()=>{el.disabled=true;try{const cur=await storageCall('get',['captureSites']);await storageCall('set',{captureSites:{...cur?.captureSites,[u.origin]:el.checked}});await ClarityAPI.tabMessage(tab.id,{type:'clarity40-consent'},5000);}catch(e){$('diag').textContent=e.message;}finally{el.disabled=false;}};
 }
