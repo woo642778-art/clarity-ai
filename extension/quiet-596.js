@@ -197,9 +197,19 @@
  /* 5.18.0: 문제 해결 > 조용한 화면 진단 */
  api.runtime?.onMessage?.addListener((m,sn,reply)=>{if(m?.type!=='clarity518-quiet-diag')return;const run=async()=>{const st=(await store('get',['settings']))?.settings||{};const {loaded,all}=chapterImages();
    const imgs=[...document.images].filter(i=>!i.closest('[data-cq-host]'));const desc=i=>{const r=i.getBoundingClientRect();const data=[...i.attributes].filter(a=>/^data-/.test(a.name)).map(a=>a.name+(looksImg(a.value)?'=img':'')).slice(0,3).join(',');return `${Math.round(r.width)}x${Math.round(r.height)} nat ${i.naturalWidth}x${i.naturalHeight} src=${(i.getAttribute('src')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,40)}${data?' ['+data+']':''}`;};
-   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.18.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
+   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.18.1 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
     `상태: 실행=${on} · 모드=${mode||'-'} · 재시도=${tries}/${late}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
-    ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];return {ok:true,text:lines.join('\n')};};
+    ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];
+   /* 5.18.1: pictures that are not <img> (canvas, background images, frames), the biggest picture containers, and the comments */
+   const tag=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'');
+   const wide=e=>{const r=e.getBoundingClientRect();return r.width>=innerWidth*.55&&r.height>=120;};
+   const canv=[...document.querySelectorAll('canvas')].filter(c=>!c.closest('[data-cq-host],[data-clarity-layer]')&&wide(c));
+   let bgs=0,bgEx='';const els=document.querySelectorAll('body *');for(let n=0;n<els.length&&n<4000;n++){const e=els[n];if(e.closest('[data-cq-host]'))continue;const b=getComputedStyle(e).backgroundImage;if(b&&b!=='none'&&/url\(/.test(b)&&wide(e)){bgs++;if(!bgEx)bgEx=tag(e);}}
+   const par=new Map();for(const i of imgs){const p=i.parentElement?.parentElement||i.parentElement;if(p)par.set(p,(par.get(p)||0)+1);}const tops=[...par.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,n])=>`${tag(e)} 그림 ${n}`);
+   const fr=[...document.querySelectorAll('iframe')].filter(f=>wide(f)).map(f=>{try{return new URL(f.src,location.href).hostname;}catch{return '?';}});
+   lines.push(`그 밖의 그림: canvas ${canv.length}${canv[0]?' ('+tag(canv[0])+')':''} · 배경 그림 ${bgs}${bgEx?' ('+bgEx+')':''} · 큰 iframe ${fr.length}${fr.length?' ('+fr.slice(0,3).join(', ')+')':''}`,`그림이 많은 곳: ${tops.join(' / ')||'-'}`,`문서: ${document.readyState} · 높이 ${document.documentElement.scrollHeight} · 스크롤 ${Math.round(scrollY)}`);
+   try{const w=R.workInfo511?.();if(w)lines.push(`작품 인식: ${w.work||'-'} · ${w.episode||'-'}${w.kind?' · '+w.kind:''}`);const c=R.commentDebug518?.();if(c)lines.push(`댓글 영역 ${c.containers}개: ${c.first.join(' / ')||'-'}`,`가져온 댓글: ${c.taken.length?c.taken.join(' | '):'없음'}`,`iframe: ${c.frames.join(', ')||'없음'}`);}catch(e){lines.push('작품·댓글 확인 실패: '+(e?.message||e));}
+   return {ok:true,text:lines.join('\n')};};
   const p=run().catch(e=>({ok:false,text:String(e?.message||e)}));if(typeof reply==='function'){p.then(reply);return true;}return p;});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick,{once:true});else tick();
 })();

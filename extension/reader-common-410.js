@@ -58,6 +58,11 @@ var ClarityReader41=(()=>{'use strict';
    let t=String(b.innerText||b.textContent||'').split('\n').map(x=>x.trim()).filter(x=>x&&!UI.test(x)&&!/^(?:\d{2,4}[.\-/]\d{1,2}([.\-/]\d{1,2})?|\d{1,2}:\d{2})/.test(x)&&!/^\d+\s*(?:분|시간|일|주|달|개월|년)\s*전$/.test(x)).join(' ');
    if(/https?:\/\/|www\.|\.(?:com|net|kr|xyz|me)\b|텔레그램|카톡|문의/i.test(t))continue;/* links and contact lines are spam, not reader talk */t=t.replace(/\s+/g,' ').trim();if(t.length<2||t.length>400||seen.has(t))continue;seen.add(t);out.push(t.slice(0,240));if(out.length>=15)break;}
   return out;}
+ // 5.18.1: for the diagnostic report: which comment containers the page has and what was taken from them.
+ function commentDebug518(){const tag=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'');
+  const named=[...document.querySelectorAll('[id*="comment" i],[class*="comment" i],[id*="cmt" i],[class*="cmt" i],[id*="reply" i],[class*="reply" i],[id*="bo_vc" i]')].filter(e=>!e.closest('[data-cq-host]'));
+  const frames=[...document.querySelectorAll('iframe')].map(f=>{try{return new URL(f.src,location.href).hostname+(/comment|reply|disqus|livere|cmt/i.test(f.src)?' (댓글?)':'');}catch{return '?';}});
+  return {containers:named.length,first:named.slice(0,6).map(e=>`${tag(e)} 글자 ${String(e.textContent||'').trim().length}`),taken:comments518().slice(0,3).map(t=>t.slice(0,30)),frames:frames.slice(0,5)};}
  // Handed to the work page through extension storage (too long for the address).
  async function shareComments518(work){try{const items=comments518();if(!items.length)return 0;await storage('set',{clarityPageComments518:{work:String(work||'').slice(0,120),host:location.hostname,items,at:Date.now()}});return items.length;}catch{return 0;}}
  async function clearBookmarks(){await storage('set',{[BKEY]:[]});}
@@ -65,5 +70,5 @@ var ClarityReader41=(()=>{'use strict';
  async function bookmarkTarget(b){const u=url(b.url);if(!u)return b.url;const f=family(b.url);if(!f)return b.url;try{const idx=(await storage('get',['clarityFamily56:'+f]))?.['clarityFamily56:'+f]?.origins||{};let best=u.origin,bt=-1;for(const [o,t] of Object.entries(idx))if(t>bt&&url(o+'/')){best=o;bt=t;}return best===u.origin?b.url:best+u.pathname+u.search;}catch{return b.url;}}
  async function setBookmarkPending(b,target){await storage('set',{[PKEY]:{url:page(target),y:b.y,max:b.max,progress:b.progress,anchor:b.anchor,at:Date.now()}});}
  async function takeBookmarkPending(current){const v=(await storage('get',[PKEY]))?.[PKEY];if(!v||v.url!==current||!(Date.now()-v.at<60000))return null;await storage('set',{[PKEY]:null});if(!Number.isFinite(v.y)&&!Number.isFinite(v.progress))return null;return {url:v.url,y:Number.isFinite(v.y)?v.y:0,progress:v.progress,anchor:v.anchor,at:Date.now()};}
- return {storage,key,page,url,reader,landing,valid,load,write,family,migrate,bookmarks,addBookmark,removeBookmark,clearBookmarks,split595,bookmarkTarget,setBookmarkPending,takeBookmarkPending,workInfo511,comments518,shareComments518};
+ return {storage,key,page,url,reader,landing,valid,load,write,family,migrate,bookmarks,addBookmark,removeBookmark,clearBookmarks,split595,bookmarkTarget,setBookmarkPending,takeBookmarkPending,workInfo511,comments518,shareComments518,commentDebug518};
 })();
