@@ -85,7 +85,7 @@
 
  async function open(){clearView();position();if(!info){await recent();return;}
   const e=await W.cached(info),s=await W.settings();
-  const stale=e?.mode==='free'&&Date.now()-(e.researched||0)>FREE_DAYS*864e5;
+  const stale=e?.mode==='free'&&(e.v!==513||Date.now()-(e.researched||0)>FREE_DAYS*864e5);/* 5.13.0: profiles from older matching are rebuilt */
   if(e?.card&&!stale){render(e);return;}
   if(s.key){research(false);return;}
   freeProfile(false);}
