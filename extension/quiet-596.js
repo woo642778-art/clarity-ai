@@ -29,12 +29,23 @@
   // 5.19.1: toki writes each line of a novel in its own block, so lines are not counted per paragraph any more: every piece of
   // text (spaces removed, links, buttons and comment areas left out) counts for all the blocks around it, and the deepest block
   // holding at least 60 % of the page's text (and 1,200 characters) is the chapter.
-  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-  for(let n=w.nextNode();n;n=w.nextNode()){const len=n.textContent.replace(/\s+/g,'').length;if(len<2)continue;const el=n.parentElement;if(!el||el.closest(SKIP+',a,script,style,noscript,button,select,option,label,textarea'))continue;
-   all+=len;for(let e=el;e&&e!==document.body;e=e.parentElement)tot.set(e,(tot.get(e)||0)+len);}
-  if(all<1200)return null;let best=null,bd=-1;
+  // Text inside open shadow roots counts for the shadow host and the blocks around it.
+  const walk=(root,host)=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+   for(let n=w.nextNode();n;n=w.nextNode()){if(n.nodeType===1){if(n.shadowRoot&&!n.hasAttribute('data-cq-host'))walk(n.shadowRoot,n);continue;}
+    const len=n.textContent.replace(/\s+/g,'').length;if(len<2)continue;const el=n.parentElement||host;if(!el||(el.closest&&el.closest(SKIP+',a,script,style,noscript,button,select,option,label,textarea')))continue;
+    all+=len;for(let e=n.parentElement?n.parentElement:host;e&&e!==document.body;e=e.parentElement||(e.getRootNode&&e.getRootNode().host)||null)tot.set(e,(tot.get(e)||0)+len);}};
+  walk(document.body,null);
+  let best=null,bd=-1;if(all>=1200)
   for(const [e,v] of tot){if(v<Math.max(1200,all*.6))continue;let d=0;for(let x=e;x;x=x.parentElement)d++;if(d>bd){bd=d;best=e;}}
-  if(!best)return null;const r=best.getBoundingClientRect();return r.height>innerHeight*.8?{box:best,chars:tot.get(best),all}:null;}
+  if(best){const r=best.getBoundingClientRect();if(r.height>innerHeight*.8)return {box:best,chars:tot.get(best),all};}
+  // 5.19.2: novel text that is drawn without text the page can read (a closed shadow DOM, generated content): on a novel page, the
+  // deepest tall block between the title and the comment area that holds no readable text and no pictures.
+  return R.workInfo511?.().kind==='novel'?opaqueBox(tot):null;}
+ function opaqueBox(tot){const cm=document.querySelector('#comments-anchor,#bo_vc,#viewcomment,#comments,[id*="comment" i]');let best=null,bd=-1;
+  for(const e of document.querySelectorAll('body *')){if(e.closest(SKIP)||/^(?:IMG|CANVAS|VIDEO|IFRAME|SVG|PICTURE|SCRIPT|STYLE|NOSCRIPT)$/i.test(e.tagName))continue;
+   const r=e.getBoundingClientRect();if(r.height<innerHeight*1.5||r.width<innerWidth*.55)continue;if((tot.get(e)||0)>400)continue;if(e.querySelector('img,canvas,video,iframe,a'))continue;
+   if(cm&&!(e.compareDocumentPosition(cm)&Node.DOCUMENT_POSITION_FOLLOWING))continue;let d=0;for(let x=e;x;x=x.parentElement)d++;if(d>bd){bd=d;best=e;}}
+  return best?{box:best,chars:0,all:0,opaque:true}:null;}
  function isChapter(){if(novelBox())return true;if(R.landing(location.href))return false;const {loaded,all}=chapterImages();const total=loaded.reduce((s,i)=>s+i.getBoundingClientRect().height,0);
   return (loaded.length>=3&&total>innerHeight*2.2)||(loaded.length>=1&&all.length>=4&&total>innerHeight*.6);}
  function lca(list){let path=[];for(let n=list[0];n;n=n.parentElement)path.push(n);for(const el of list.slice(1)){path=path.filter(p=>p.contains(el));}return path[0]||document.body;}
@@ -73,7 +84,7 @@
  function neutralTab(){}
 
  /* ---------------- chapter ---------------- */
- function chapter(){mode='chapter';const imgs=chapterImages().all;const nv=imgs.length?null:novelBox();const box=nv?nv.box:lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');if(nv)document.documentElement.classList.add('clarity-quiet-text');
+ function chapter(){mode='chapter';const imgs=chapterImages().all;const nv=imgs.length?null:novelBox();const box=nv?nv.box:lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');if(nv)document.documentElement.classList.add('clarity-quiet-text');if(nv?.opaque)document.documentElement.classList.add('clarity-quiet-opaque');
   if(isolate){for(let n=box.parentElement;n&&n!==document.documentElement;n=n.parentElement)n.setAttribute('data-cq-path','');box.setAttribute('data-cq-root','');}
   style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent=`html.clarity-quiet,html.clarity-quiet body{background:#08080a!important;margin:0!important;padding:0!important}
   html.clarity-quiet [data-cq-path]>:not([data-cq-path]):not([data-cq-root]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
@@ -83,7 +94,9 @@
   html.clarity-quiet [data-cq-root] img{max-width:100%!important;height:auto!important}
   html.clarity-quiet-text [data-cq-root]{max-width:680px!important;padding:calc(28px + env(safe-area-inset-top)) 22px calc(160px + env(safe-area-inset-bottom))!important;color:#e6e6ea!important;font:400 18px/1.9 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif!important;word-break:keep-all!important;letter-spacing:-.005em!important}
   html.clarity-quiet-text [data-cq-root] *{color:inherit!important;background:transparent!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important;border-color:rgba(255,255,255,.08)!important}
-  html.clarity-quiet-text [data-cq-root] p{margin:0 0 1.05em!important}`;document.head.append(style);
+  html.clarity-quiet-text [data-cq-root] p{margin:0 0 1.05em!important}
+  html.clarity-quiet-opaque [data-cq-root]{background:#f3efe6!important;color:#26241f!important;border-radius:0!important}
+  html.clarity-quiet-opaque [data-cq-root] *{color:#26241f!important}`;document.head.append(style);
   mount();neutralTab();
   const work=(globalThis.__cqTitle596||document.title||'').replace(/\s+/g,' '),parts=R.split595?R.split595(work):{work,episode:''};if(!parts.episode&&R.workInfo511){try{parts.episode=R.workInfo511().episode||'';}catch{}}/* 5.19.0: novel pages often name the episode only in a heading */
   const ui=document.createElement('div');ui.className='ui';ui.innerHTML=`
@@ -197,7 +210,7 @@
   ui.querySelector('.homeb').onclick=()=>{location.href=location.origin+'/';};
   ui.querySelector('.site').onclick=()=>{try{sessionStorage.setItem('cq-site',String(Date.now()));}catch{}off();};}
  function save(){store('set',{clarityQuiet596:{speed,bright}});}
- function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home','clarity-quiet-text');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root]'))e.removeAttribute(e.hasAttribute('data-cq-root')?'data-cq-root':'data-cq-path');style?.remove();host?.remove();host=root=style=null;
+ function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home','clarity-quiet-text','clarity-quiet-opaque');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root]'))e.removeAttribute(e.hasAttribute('data-cq-root')?'data-cq-root':'data-cq-path');style?.remove();host?.remove();host=root=style=null;
   for(const l of document.querySelectorAll('link[data-cq-icon]')){l.href=l.getAttribute('data-cq-icon');l.removeAttribute('data-cq-icon');}}
  /* 5.9.7: tell quiet-early-597.js whether to keep the next page dark until the quiet view is ready, and lift that cover */
  function flag(v){try{if(v)localStorage.setItem('clarity597.quiet','1');else localStorage.removeItem('clarity597.quiet');}catch{}}
@@ -214,8 +227,8 @@
  /* 5.18.0: 문제 해결 > 조용한 화면 진단 */
  api.runtime?.onMessage?.addListener((m,sn,reply)=>{if(m?.type!=='clarity518-quiet-diag')return;const run=async()=>{const st=(await store('get',['settings']))?.settings||{};const {loaded,all}=chapterImages();
    const imgs=[...document.images].filter(i=>!i.closest('[data-cq-host]'));const desc=i=>{const r=i.getBoundingClientRect();const data=[...i.attributes].filter(a=>/^data-/.test(a.name)).map(a=>a.name+(looksImg(a.value)?'=img':'')).slice(0,3).join(',');return `${Math.round(r.width)}x${Math.round(r.height)} nat ${i.naturalWidth}x${i.naturalHeight} src=${(i.getAttribute('src')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,40)}${data?' ['+data+']':''}`;};
-   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.19.1 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
-    `상태: 실행=${on} · 모드=${mode||'-'}${document.documentElement.classList.contains('clarity-quiet-text')?' (글)':''} · 재시도=${tries}/${late}`,`소설 본문: ${(()=>{const n=novelBox();return n?`${n.chars}/${n.all}자 (${n.box.tagName.toLowerCase()}${n.box.id?'#'+n.box.id:''}${typeof n.box.className==='string'&&n.box.className.trim()?'.'+n.box.className.trim().split(/\s+/)[0]:''})`:(()=>{let all=0;const tot=new Map();const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let x=tw.nextNode();x;x=tw.nextNode()){const len=x.textContent.replace(/\s+/g,'').length;if(len<2)continue;all+=len;const pe=x.parentElement;if(pe)tot.set(pe,(tot.get(pe)||0)+len);}const top=[...tot.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,v])=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/)[0]:'')+' '+v);return `찾지 못함 (전체 글자 ${all}, 글이 많은 곳: ${top.join(' / ')})`;})();})()}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
+   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.19.2 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
+    `상태: 실행=${on} · 모드=${mode||'-'}${document.documentElement.classList.contains('clarity-quiet-text')?' (글)':''} · 재시도=${tries}/${late}`,`소설 본문: ${(()=>{const n=novelBox();return n?`${n.opaque?'글자를 읽을 수 없는 본문 영역':n.chars+'/'+n.all+'자'} (${n.box.tagName.toLowerCase()}${n.box.id?'#'+n.box.id:''}${typeof n.box.className==='string'&&n.box.className.trim()?'.'+n.box.className.trim().split(/\s+/)[0]:''})`:(()=>{let all=0;const tot=new Map();const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let x=tw.nextNode();x;x=tw.nextNode()){const len=x.textContent.replace(/\s+/g,'').length;if(len<2)continue;all+=len;const pe=x.parentElement;if(pe)tot.set(pe,(tot.get(pe)||0)+len);}const top=[...tot.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,v])=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/)[0]:'')+' '+v);return `찾지 못함 (전체 글자 ${all}, 글이 많은 곳: ${top.join(' / ')})`;})();})()}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
     ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];
    /* 5.18.1: pictures that are not <img> (canvas, background images, frames), the biggest picture containers, and the comments */
    const tag=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'');
@@ -225,6 +238,11 @@
    const par=new Map();for(const i of imgs){const p=i.parentElement?.parentElement||i.parentElement;if(p)par.set(p,(par.get(p)||0)+1);}const tops=[...par.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,n])=>`${tag(e)} 그림 ${n}`);
    const fr=[...document.querySelectorAll('iframe')].filter(f=>wide(f)).map(f=>{try{return new URL(f.src,location.href).hostname;}catch{return '?';}});
    lines.push(`그 밖의 그림: canvas ${canv.length}${canv[0]?' ('+tag(canv[0])+')':''} · 배경 그림 ${bgs}${bgEx?' ('+bgEx+')':''} · 큰 iframe ${fr.length}${fr.length?' ('+fr.slice(0,3).join(', ')+')':''}`,`그림이 많은 곳: ${tops.join(' / ')||'-'}`,`문서: ${document.readyState} · 높이 ${document.documentElement.scrollHeight} · 스크롤 ${Math.round(scrollY)}`);
+   try{const cm=document.querySelector('#comments-anchor,#bo_vc,#viewcomment,#comments,[id*="comment" i]');const info=e=>{const r=e.getBoundingClientRect();let txt=0;const tw=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);for(let x=tw.nextNode();x;x=tw.nextNode())if(!x.parentElement?.closest('script,style'))txt+=x.textContent.replace(/\s+/g,'').length;return `${tag(e)} 높이 ${Math.round(r.height)} 글 ${txt} 자식 ${e.children.length}${e.shadowRoot?' [shadow]':''}${e.tagName.includes('-')?' [custom]':''}`;};
+    let host=cm?.parentElement;const before=[];if(host)for(const c of host.children){if(c===cm)break;if(!/^(SCRIPT|STYLE|NOSCRIPT|LINK|META)$/.test(c.tagName))before.push(c);}
+    lines.push(`댓글 앞 영역: ${before.slice(-6).map(info).join(' / ')||'-'}`);const tall=before.sort((a,b)=>b.getBoundingClientRect().height-a.getBoundingClientRect().height)[0];
+    if(tall)lines.push(`그 안: ${[...tall.children].filter(c=>!/^(SCRIPT|STYLE)$/.test(c.tagName)).slice(0,8).map(info).join(' / ')||'-'}`);
+    const customs=[...document.querySelectorAll('body *')].filter(e=>e.tagName.includes('-')||e.shadowRoot).slice(0,5).map(info);lines.push(`특수 요소: ${customs.join(' / ')||'없음'}`);}catch(e){lines.push('구조 확인 실패: '+(e?.message||e));}
    try{const w=R.workInfo511?.();if(w)lines.push(`작품 인식: ${w.work||'-'} · ${w.episode||'-'}${w.kind?' · '+w.kind:''}`);const c=R.commentDebug518?.();if(c)lines.push(`댓글 영역 ${c.containers}개: ${c.first.join(' / ')||'-'}`,`가져온 댓글: ${c.taken.length?c.taken.join(' | '):'없음'}`,`댓글 영역 글: ${c.sample||'-'}`,`댓글 영역 속: ${c.inside?.join(' ')||'-'}`,`iframe: ${c.frames.join(', ')||'없음'}`);}catch(e){lines.push('작품·댓글 확인 실패: '+(e?.message||e));}
    return {ok:true,text:lines.join('\n')};};
   const p=run().catch(e=>({ok:false,text:String(e?.message||e)}));if(typeof reply==='function'){p.then(reply);return true;}return p;});
