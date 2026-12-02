@@ -21,7 +21,17 @@
  // The chapter's pictures: the loaded comic pictures and the not-yet-loaded ones within a few levels of the first of them.
  function chapterImages(){const loaded=comicImages();if(!loaded.length)return {loaded,all:loaded};const first=loaded[0];let scope=first.parentElement;for(let i=0;i<3&&scope?.parentElement&&scope.parentElement!==document.body;i++)scope=scope.parentElement;
   const lazy=[...(scope||document).querySelectorAll('img')].filter(i=>!loaded.includes(i)&&lazyImg(i));return {loaded,all:[...loaded,...lazy].sort((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)};}
- function isChapter(){if(R.landing(location.href))return false;const {loaded,all}=chapterImages();const total=loaded.reduce((s,i)=>s+i.getBoundingClientRect().height,0);
+ /* 5.19.0: novel chapters (toki's novel pages, booktoki): no pictures, one block holding the text. Each paragraph's text counts
+    for its parent (a <p> list), and text written straight into a block with <br> counts for that block; the block with the most
+    text is the chapter when it holds at least 1,500 characters. Comment areas, menus and forms are left out. */
+ const SKIP='[data-cq-host],header,nav,footer,aside,form,[id*="comment" i],[class*="comment" i],[class*="cmt" i],[class*="reply" i],[id*="bo_vc" i]';
+ function novelBox(){if(R.landing(location.href))return null;const score=new Map();
+  for(const e of document.querySelectorAll('p,div,article,section,td,pre')){if(e.closest(SKIP))continue;let own=0;
+   if(e.tagName==='P'){own=(e.textContent||'').trim().length;}else for(const n of e.childNodes)if(n.nodeType===3)own+=n.textContent.trim().length;
+   if(own<15)continue;const owner=e.tagName==='P'?e.parentElement:e;if(owner)score.set(owner,(score.get(owner)||0)+own);}
+  let best=null,bs=0;for(const [e,v] of score)if(v>bs){bs=v;best=e;}
+  if(!best||bs<1500)return null;const links=[...best.querySelectorAll('a')].reduce((t,x)=>t+(x.textContent||'').trim().length,0);if(links>bs*.3)return null;/* a list of links (a home page) is not a chapter */const r=best.getBoundingClientRect();return r.height>innerHeight*.8?{box:best,chars:bs}:null;}
+ function isChapter(){if(novelBox())return true;if(R.landing(location.href))return false;const {loaded,all}=chapterImages();const total=loaded.reduce((s,i)=>s+i.getBoundingClientRect().height,0);
   return (loaded.length>=3&&total>innerHeight*2.2)||(loaded.length>=1&&all.length>=4&&total>innerHeight*.6);}
  function lca(list){let path=[];for(let n=list[0];n;n=n.parentElement)path.push(n);for(const el of list.slice(1)){path=path.filter(p=>p.contains(el));}return path[0]||document.body;}
  function navEl(kind){const re=NAV[kind],els=[...document.querySelectorAll('a[href],button,[role=button],[onclick],a[rel]')].filter(e=>!e.closest('[data-cq-host]'));
@@ -59,16 +69,19 @@
  function neutralTab(){}
 
  /* ---------------- chapter ---------------- */
- function chapter(){mode='chapter';const imgs=chapterImages().all,box=lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');
+ function chapter(){mode='chapter';const imgs=chapterImages().all;const nv=imgs.length?null:novelBox();const box=nv?nv.box:lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');if(nv)document.documentElement.classList.add('clarity-quiet-text');
   if(isolate){for(let n=box.parentElement;n&&n!==document.documentElement;n=n.parentElement)n.setAttribute('data-cq-path','');box.setAttribute('data-cq-root','');}
   style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent=`html.clarity-quiet,html.clarity-quiet body{background:#08080a!important;margin:0!important;padding:0!important}
   html.clarity-quiet [data-cq-path]>:not([data-cq-path]):not([data-cq-root]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
   html.clarity-quiet body>:not([data-cq-path]):not([data-cq-root]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
   html.clarity-quiet [data-cq-path]{margin:0!important;padding:0!important;border:0!important;background:#08080a!important;max-width:none!important;width:auto!important;box-shadow:none!important;position:static!important;transform:none!important}
   html.clarity-quiet [data-cq-root]{margin:0 auto!important;padding:0!important;max-width:100%!important;background:#08080a!important;border:0!important}
-  html.clarity-quiet [data-cq-root] img{max-width:100%!important;height:auto!important}`;document.head.append(style);
+  html.clarity-quiet [data-cq-root] img{max-width:100%!important;height:auto!important}
+  html.clarity-quiet-text [data-cq-root]{max-width:680px!important;padding:calc(28px + env(safe-area-inset-top)) 22px calc(160px + env(safe-area-inset-bottom))!important;color:#e6e6ea!important;font:400 18px/1.9 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif!important;word-break:keep-all!important;letter-spacing:-.005em!important}
+  html.clarity-quiet-text [data-cq-root] *{color:inherit!important;background:transparent!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important;border-color:rgba(255,255,255,.08)!important}
+  html.clarity-quiet-text [data-cq-root] p{margin:0 0 1.05em!important}`;document.head.append(style);
   mount();neutralTab();
-  const work=(globalThis.__cqTitle596||document.title||'').replace(/\s+/g,' '),parts=R.split595?R.split595(work):{work,episode:''};
+  const work=(globalThis.__cqTitle596||document.title||'').replace(/\s+/g,' '),parts=R.split595?R.split595(work):{work,episode:''};if(!parts.episode&&R.workInfo511){try{parts.episode=R.workInfo511().episode||'';}catch{}}/* 5.19.0: novel pages often name the episode only in a heading */
   const ui=document.createElement('div');ui.className='ui';ui.innerHTML=`
    <div class="dim" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s"></div>
    <div class="scrim fade hide" style="position:fixed;left:0;right:0;bottom:0;height:78vh;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62) 30%,rgba(0,0,0,.86));pointer-events:none"></div>
@@ -180,7 +193,7 @@
   ui.querySelector('.homeb').onclick=()=>{location.href=location.origin+'/';};
   ui.querySelector('.site').onclick=()=>{try{sessionStorage.setItem('cq-site',String(Date.now()));}catch{}off();};}
  function save(){store('set',{clarityQuiet596:{speed,bright}});}
- function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root]'))e.removeAttribute(e.hasAttribute('data-cq-root')?'data-cq-root':'data-cq-path');style?.remove();host?.remove();host=root=style=null;
+ function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home','clarity-quiet-text');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root]'))e.removeAttribute(e.hasAttribute('data-cq-root')?'data-cq-root':'data-cq-path');style?.remove();host?.remove();host=root=style=null;
   for(const l of document.querySelectorAll('link[data-cq-icon]')){l.href=l.getAttribute('data-cq-icon');l.removeAttribute('data-cq-icon');}}
  /* 5.9.7: tell quiet-early-597.js whether to keep the next page dark until the quiet view is ready, and lift that cover */
  function flag(v){try{if(v)localStorage.setItem('clarity597.quiet','1');else localStorage.removeItem('clarity597.quiet');}catch{}}
@@ -197,8 +210,8 @@
  /* 5.18.0: 문제 해결 > 조용한 화면 진단 */
  api.runtime?.onMessage?.addListener((m,sn,reply)=>{if(m?.type!=='clarity518-quiet-diag')return;const run=async()=>{const st=(await store('get',['settings']))?.settings||{};const {loaded,all}=chapterImages();
    const imgs=[...document.images].filter(i=>!i.closest('[data-cq-host]'));const desc=i=>{const r=i.getBoundingClientRect();const data=[...i.attributes].filter(a=>/^data-/.test(a.name)).map(a=>a.name+(looksImg(a.value)?'=img':'')).slice(0,3).join(',');return `${Math.round(r.width)}x${Math.round(r.height)} nat ${i.naturalWidth}x${i.naturalHeight} src=${(i.getAttribute('src')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,40)}${data?' ['+data+']':''}`;};
-   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.18.1 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
-    `상태: 실행=${on} · 모드=${mode||'-'} · 재시도=${tries}/${late}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
+   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.19.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
+    `상태: 실행=${on} · 모드=${mode||'-'}${document.documentElement.classList.contains('clarity-quiet-text')?' (글)':''} · 재시도=${tries}/${late}`,`소설 본문: ${(()=>{const n=novelBox();return n?`${n.chars}자 (${n.box.tagName.toLowerCase()}${n.box.id?'#'+n.box.id:''}${typeof n.box.className==='string'&&n.box.className.trim()?'.'+n.box.className.trim().split(/\s+/)[0]:''})`:'찾지 못함';})()}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
     ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];
    /* 5.18.1: pictures that are not <img> (canvas, background images, frames), the biggest picture containers, and the comments */
    const tag=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'');
@@ -208,7 +221,7 @@
    const par=new Map();for(const i of imgs){const p=i.parentElement?.parentElement||i.parentElement;if(p)par.set(p,(par.get(p)||0)+1);}const tops=[...par.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,n])=>`${tag(e)} 그림 ${n}`);
    const fr=[...document.querySelectorAll('iframe')].filter(f=>wide(f)).map(f=>{try{return new URL(f.src,location.href).hostname;}catch{return '?';}});
    lines.push(`그 밖의 그림: canvas ${canv.length}${canv[0]?' ('+tag(canv[0])+')':''} · 배경 그림 ${bgs}${bgEx?' ('+bgEx+')':''} · 큰 iframe ${fr.length}${fr.length?' ('+fr.slice(0,3).join(', ')+')':''}`,`그림이 많은 곳: ${tops.join(' / ')||'-'}`,`문서: ${document.readyState} · 높이 ${document.documentElement.scrollHeight} · 스크롤 ${Math.round(scrollY)}`);
-   try{const w=R.workInfo511?.();if(w)lines.push(`작품 인식: ${w.work||'-'} · ${w.episode||'-'}${w.kind?' · '+w.kind:''}`);const c=R.commentDebug518?.();if(c)lines.push(`댓글 영역 ${c.containers}개: ${c.first.join(' / ')||'-'}`,`가져온 댓글: ${c.taken.length?c.taken.join(' | '):'없음'}`,`iframe: ${c.frames.join(', ')||'없음'}`);}catch(e){lines.push('작품·댓글 확인 실패: '+(e?.message||e));}
+   try{const w=R.workInfo511?.();if(w)lines.push(`작품 인식: ${w.work||'-'} · ${w.episode||'-'}${w.kind?' · '+w.kind:''}`);const c=R.commentDebug518?.();if(c)lines.push(`댓글 영역 ${c.containers}개: ${c.first.join(' / ')||'-'}`,`가져온 댓글: ${c.taken.length?c.taken.join(' | '):'없음'}`,`댓글 영역 글: ${c.sample||'-'}`,`댓글 영역 속: ${c.inside?.join(' ')||'-'}`,`iframe: ${c.frames.join(', ')||'없음'}`);}catch(e){lines.push('작품·댓글 확인 실패: '+(e?.message||e));}
    return {ok:true,text:lines.join('\n')};};
   const p=run().catch(e=>({ok:false,text:String(e?.message||e)}));if(typeof reply==='function'){p.then(reply);return true;}return p;});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick,{once:true});else tick();

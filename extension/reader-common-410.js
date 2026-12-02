@@ -53,16 +53,19 @@ var ClarityReader41=(()=>{'use strict';
   let bodies=[];for(const r of roots)bodies.push(...r.querySelectorAll(BODY));
   // Without known body classes: the leaf-most blocks inside the comment list.
   if(!bodies.length)for(const r of roots)bodies.push(...[...r.querySelectorAll('li,article,p,div')].filter(e=>!e.querySelector('li,article,p,div')));
-  const UI=/^(?:답글|답변|신고|삭제|수정|추천|비추천|좋아요|싫어요|댓글|댓글\s*쓰기|로그인|더\s*보기|접기|펼치기|등록|취소|\d+)$/;
+  const UI=/^(?:답글|답변|신고|삭제|수정|추천|비추천|좋아요|싫어요|댓글|댓글\s*쓰기|로그인|더\s*보기|접기|펼치기|등록|취소|등록순|최신순|인기순|추천순|공감순|오래된순|평점|별점|베스트|전체|\d+(?:[.,]\d+)?\s*(?:\/\s*\d+(?:[.,]\d+)?)?\s*(?:점|개|명)?|[★☆✩✪⭐\s]+)$/;
   const out=[],seen=new Set();for(const b of new Set(bodies)){if(b.closest('form,textarea,[data-cq-host]'))continue;
    let t=String(b.innerText||b.textContent||'').split('\n').map(x=>x.trim()).filter(x=>x&&!UI.test(x)&&!/^(?:\d{2,4}[.\-/]\d{1,2}([.\-/]\d{1,2})?|\d{1,2}:\d{2})/.test(x)&&!/^\d+\s*(?:분|시간|일|주|달|개월|년)\s*전$/.test(x)).join(' ');
+   if(!/[가-힣a-zA-Z]{2,}/.test(t)||/^[★☆✩✪⭐\d\s./점]+$/.test(t))continue;
    if(/https?:\/\/|www\.|\.(?:com|net|kr|xyz|me)\b|텔레그램|카톡|문의/i.test(t))continue;/* links and contact lines are spam, not reader talk */t=t.replace(/\s+/g,' ').trim();if(t.length<2||t.length>400||seen.has(t))continue;seen.add(t);out.push(t.slice(0,240));if(out.length>=15)break;}
   return out;}
  // 5.18.1: for the diagnostic report: which comment containers the page has and what was taken from them.
  function commentDebug518(){const tag=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'');
   const named=[...document.querySelectorAll('[id*="comment" i],[class*="comment" i],[id*="cmt" i],[class*="cmt" i],[id*="reply" i],[class*="reply" i],[id*="bo_vc" i]')].filter(e=>!e.closest('[data-cq-host]'));
   const frames=[...document.querySelectorAll('iframe')].map(f=>{try{return new URL(f.src,location.href).hostname+(/comment|reply|disqus|livere|cmt/i.test(f.src)?' (댓글?)':'');}catch{return '?';}});
-  return {containers:named.length,first:named.slice(0,6).map(e=>`${tag(e)} 글자 ${String(e.textContent||'').trim().length}`),taken:comments518().slice(0,3).map(t=>t.slice(0,30)),frames:frames.slice(0,5)};}
+  const big=named.filter(e=>!named.some(o=>o!==e&&o.contains(e))).sort((a,b)=>String(b.textContent||'').length-String(a.textContent||'').length)[0];
+  const inside=big?[...new Set([...big.querySelectorAll('*')].filter(e=>e.children.length===0&&String(e.textContent||'').trim()).slice(0,40).map(tag))].slice(0,12):[];
+  return {sample:big?String(big.innerText||big.textContent||'').replace(/\s+/g,' ').trim().slice(0,240):'',inside,containers:named.length,first:named.slice(0,6).map(e=>`${tag(e)} 글자 ${String(e.textContent||'').trim().length}`),taken:comments518().slice(0,3).map(t=>t.slice(0,30)),frames:frames.slice(0,5)};}
  // Handed to the work page through extension storage (too long for the address).
  async function shareComments518(work){try{const items=comments518();if(!items.length)return 0;await storage('set',{clarityPageComments518:{work:String(work||'').slice(0,120),host:location.hostname,items,at:Date.now()}});return items.length;}catch{return 0;}}
  async function clearBookmarks(){await storage('set',{[BKEY]:[]});}
