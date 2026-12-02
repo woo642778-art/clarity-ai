@@ -1,6 +1,6 @@
 # Known issues
 
-Status: experimental, v5.22.0.
+Status: experimental, v5.22.1.
 
 1. Original image requests may fail with HTTP 403 or unreadable cross-origin pixels. Since 5.1.3/5.1.4 a same-origin hidden frame reads referrer-protected originals; confirmed on Orion iOS for one site (2026-11-30). Sites whose policies block framing still fall back to screen capture.
 2. Orion iOS capture requests can fail or time out. Six-point calibration (3 px) can still be visible once per viewport size; the stored map is reused afterwards and rejected if page probes disagree. Not verified on-device.
