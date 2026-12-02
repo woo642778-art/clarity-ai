@@ -29,3 +29,12 @@ h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em}
 .empty{margin:40px 24px;text-align:center;color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(30,30,34,.94);color:#fff;border-radius:20px;padding:10px 16px;font-size:13px;margin:0;max-width:86vw;text-align:center}
 @media (min-width:600px){.grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));padding:12px 16px}}
+/* 5.20.0: backup */
+.acts{display:flex;gap:8px;align-items:center}
+.ghost{border:0;border-radius:8px;background:var(--soft);color:var(--text);font-weight:600;font-size:15px;font-family:inherit;padding:10px 14px;cursor:pointer}
+.backup{margin:8px 16px 0;padding:14px;border-radius:12px;background:var(--card);display:flex;flex-direction:column;gap:10px}
+.backup p{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
+.backup .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.backup button{border:0;border-radius:10px;background:var(--soft);color:var(--text);font-weight:600;font-size:14px;font-family:inherit;padding:11px;cursor:pointer}
+.backup textarea{width:100%;border:0;border-radius:10px;background:var(--soft);color:var(--text);font:12px ui-monospace,Menlo,monospace;padding:10px;resize:vertical}
+#pasteGo{background:var(--accent);color:#fff}
