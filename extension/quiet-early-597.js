@@ -1,6 +1,19 @@
 /* Clarity 5.9.7: runs at document_start, before the first paint. On a site where the quiet view was active, the page is kept
    dark (the quiet view's own background) until quiet-596.js has applied itself or decided not to, at most 3 s, so moving to
    the next chapter never shows the site's own layout for a moment. The flag lives in this site's localStorage. */
+/* 5.21.0: on webtoon and novel sites, open the shadow roots the page creates (shadow-open-521.js), so novel text written into a
+   closed shadow root can be found and read aloud. The patch must run before the page's own scripts: it is first put in as an
+   inline script (runs at once); where the site's security policy refuses inline scripts, the extension file is loaded instead. */
+(()=>{'use strict';try{
+ if(window!==top||!/^https?:$/.test(location.protocol))return;
+ const site=/(?:^|\.)(?:blacktoon|newtoki|manatoki|booktoki|toonkor|marumaru|copytoon|toonsarang|funbe|wfwf|jmana|toki\d+(?=\.)|webtoon|webtoons|toontoki|toonily|mangadex|mangatoon|mangakakalot|manganato|mangafire|mangareader|novel|munpia|joara|novelpia)[a-z0-9-]*\./i.test(location.hostname)||/\/(?:webtoon|webtoons|manga|manhwa|comic|comics|novel|novels|book|books)(?:\/|$)/i.test(location.pathname);
+ if(!site)return;
+ const code="(()=>{try{const E=Element.prototype,o=E.attachShadow;if(!o||o.__clarity521)return;const p=function(i){return o.call(this,i&&typeof i==='object'?{...i,mode:'open'}:{mode:'open'});};p.__clarity521=true;Object.defineProperty(E,'attachShadow',{value:p,writable:true,configurable:true});document.documentElement.setAttribute('data-clarity-shadow','open');}catch(e){}})();";
+ const inject=root=>{const s=document.createElement('script');s.textContent=code;root.append(s);s.remove();
+  if(root.getAttribute('data-clarity-shadow')!=='open'){const api=globalThis.browser||globalThis.chrome;const f=document.createElement('script');f.src=api.runtime.getURL('shadow-open-521.js');f.async=false;root.append(f);f.onload=()=>f.remove();}};
+ // At document_start the <html> element may not exist yet: inject the moment it appears, still before any page script.
+ if(document.documentElement)inject(document.documentElement);else{const mo=new MutationObserver(()=>{if(document.documentElement){mo.disconnect();inject(document.documentElement);}});mo.observe(document,{childList:true});}
+}catch{}})();
 (()=>{'use strict';try{
  if(window!==top||!/^https?:$/.test(location.protocol))return;
  if(localStorage.getItem('clarity597.quiet')!=='1')return;

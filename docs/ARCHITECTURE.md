@@ -9,6 +9,7 @@ Manifest V2. Content scripts run in the top frame at document_end. The popup con
 | engine-400.js | Image discovery, processing, rendering, queues and state; also contains the WebGL2 direct renderer, UHD tiling and the ad/popup guard (the former direct-500.js, sr-470.js modules were inlined) |
 | background-400.js | Browser APIs, capture and neural job protocol |
 | work-511.html / work-511.js / work-panel-511.js | Work information page (search, work profile, trending new works, recent works) and its panel entry |
+| tts-521.js / shadow-open-521.js | Read-aloud player for novel chapters (Web Speech API) and the document_start patch that opens shadow roots on webtoon and novel sites |
 | work-store-515.js | Saved profiles and recently viewed works |
 | work-free-512.js | Key-free profile (webtoons, manga, novels) from AniList, Kitsu, Wikidata and Korean Wikipedia (cleaned title variants, exact or close match, cross-source AniList retry, candidate list otherwise), answers to questions from those facts, and the 요즘 뜨는 신작 list |
 | api-400.js / bridge-400.js | Extension messaging |

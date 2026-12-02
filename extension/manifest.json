@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "name": "Clarity 5.20.0",
-  "version": "5.20.0",
+  "name": "Clarity 5.21.0",
+  "version": "5.21.0",
   "description": "On-device 4K sharpening for webtoons, ad and redirect blocking, manual watermark removal, reading continuity and webtoon information",
   "icons": {
     "32": "icons/32.png",
@@ -28,7 +28,8 @@
         "engine-400.js",
         "reader-common-410.js",
         "reader-410.js",
-        "quiet-596.js"
+        "quiet-596.js",
+        "tts-521.js"
       ],
       "run_at": "document_end",
       "all_frames": false
@@ -66,7 +67,8 @@
   "web_accessible_resources": [
     "bridge-400.js",
     "pixel-worker-400.js",
-    "models/color-luts.bin"
+    "models/color-luts.bin",
+    "shadow-open-521.js"
   ],
   "browser_specific_settings": {
     "gecko": {
