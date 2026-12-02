@@ -78,7 +78,7 @@ var ClarityWorkFree=(()=>{'use strict';
  /* ---------- names to try ---------- */
  /* 5.13.0: reading sites put their own name, episode numbers and tags like [완결] around the title, so several cleaned
     names are tried in turn (the detected name, og:title, headings, each part of the page title). */
- const NOISE=/^(?:완결|연재|연재중|휴재|최신|최신화|무료|성인|19|19금|15|bl|gl|단편|웹툰|만화|소설|웹소설|라노벨|신작|추천|인기|hot|new|up)$/i;
+ const NOISE=/^(?:완결|연재|연재중|휴재|최신|최신화|무료|성인|19|19금|19세|15|15세|bl|gl|단편|웹툰|만화|소설|웹소설|라노벨|신작|추천|인기|hot|new|up|수정본|수정판|개정판|개정본|리마스터|리메이크|완전판|무삭제|무삭제판|연재본|단행본|성인판|19금판|컬러|컬러판|흑백|공식|정식)$/i;
  const SITE=/(?:토끼|툰|코믹|마루|망가|웹툰|만화|소설|노벨|사이트|보기|다시보기|tv)$/i;
  function cleanName(t){t=String(t||'').normalize('NFKC').replace(/\s+/g,' ').trim();
   t=t.replace(/[\[(【〔]\s*([^\])】〕]{0,12})\s*[\])】〕]/g,(m,x)=>NOISE.test(x.trim())?' ':m).trim();
@@ -134,7 +134,7 @@ var ClarityWorkFree=(()=>{'use strict';
  const english=t=>String(t||'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'').replace(/\((?:Source|From)[^)]*\)\s*$/i,'').replace(/\*\*.*$/s,'').replace(/\s+/g,' ').trim();
 
  async function profile(info,name,{signal}={}){const g=await gather(info,name,signal);const {a,k,w,d}=g;const ka=k?.attributes||{};
-  if(!a&&!w&&!k&&!d)return {mode:'free',v:519,kind:g.kind,card:{found:false,note:g.failed.includes('AniList')?'AniList에 연결하지 못했습니다. 잠시 후 다시 시도하고, DNS 차단 앱이 graphql.anilist.co 를 막고 있지 않은지 확인하세요.':'공개 자료에서 같은 제목의 작품을 찾지 못했습니다.'},candidates:g.candidates,failed:g.failed,researched:Date.now()};
+  if(!a&&!w&&!k&&!d)return {mode:'free',v:520,kind:g.kind,card:{found:false,note:g.failed.includes('AniList')?'AniList에 연결하지 못했습니다. 잠시 후 다시 시도하고, DNS 차단 앱이 graphql.anilist.co 를 막고 있지 않은지 확인하세요.':'공개 자료에서 같은 제목의 작품을 찾지 못했습니다.'},candidates:g.candidates,failed:g.failed,researched:Date.now()};
   const country=a?.countryOfOrigin||(/일본/.test(d?.description||'')?'JP':/중국/.test(d?.description||'')?'CN':/한국|대한민국/.test(d?.description||'')||ka.titles?.ko_kr?'KR':'');
   const format=a?.format||(ktKind(k)==='novel'||/소설|노벨/.test(d?.description||'')?'NOVEL':'MANGA');const kind=kindOf(format);
   const kr=country==='KR';
@@ -179,7 +179,7 @@ var ClarityWorkFree=(()=>{'use strict';
   const cover=a?.coverImage?.large||ka.posterImage?.medium||'';
   const anilistLite={id:a?.id||0,url:a?.siteUrl||'',cover,color:a?.coverImage?.color||'',score:a?.averageScore,popularity:a?.popularity||0,titles:a?aniTitles(a).slice(0,6):ktTitles(k).slice(0,6)};
   const links=krLinks.map(l=>({site:PLATFORM[l.site]||l.site,url:l.url}));if(!links.length&&d?.official)links.push({site:'공식 사이트',url:d.official});
-  return {mode:'free',v:519,kind,card,anilist:anilistLite,links,researched:Date.now()};}
+  return {mode:'free',v:520,kind,card,anilist:anilistLite,links,researched:Date.now()};}
 
  /* ---------- rating summary (5.15.0) ---------- */
  function ratingSummary(c){const rs=c?.ratings||[];if(!rs.length)return c?.popularity?`AniList와 Kitsu에 아직 평점이 집계되지 않았습니다. 새로 시작했거나 평가한 사람이 적은 작품은 점수가 표시되지 않습니다 (AniList 관심 등록 ${Number(c.popularity).toLocaleString('ko-KR')}명).`:'공개된 평점이 없습니다.';

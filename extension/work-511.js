@@ -34,7 +34,9 @@
   row('영상화',(c.adaptations||[]).join(', '));
   show('factsBlock',dl.children.length>0);}
  function render(e){entry=e;view='work';const c=e.card||{};clearView();show('goHome',true);
-  if(!c.found){show('error',true);$('errorText').textContent=(c.note||'이 작품을 찾지 못했습니다.')+' 위 검색 칸에서 다른 이름으로 찾아보세요.';
+  if(!c.found){/* 5.19.3: still show what the reading page told us */const name=S.workName(info).replace(/\s*[\[(]\s*(?:수정본|수정판|개정판|개정본|리마스터|완전판|무삭제|연재본)\s*[\])]\s*$/,'');
+   show('hero',true);$('title').textContent=name||'이 작품';$('alt').textContent=info?.episode?`읽던 회차: ${info.episode}`:'';const ch=$('chips');ch.textContent='';ch.append(el('span','chip kind',info?.kind==='novel'?'소설':'웹툰·만화'));bg($('cover'),'','');$('coverPh').textContent=(name||'?').charAt(0);
+   talk(e);show('error',true);$('retry').hidden=false;$('errorText').textContent=/연결하지 못/.test(c.note||'')?c.note:'AniList, Kitsu, 위키데이터, 위키백과에 이 제목의 작품이 없어 평점과 연재 정보를 보여 줄 수 없습니다. 다른 이름(정식 제목, 줄임말)으로 검색해 보세요.';
    const pk=$('pick');pk.textContent='';for(const x of e.candidates||[]){const t=typeof x==='string'?x:x.title,k=typeof x==='string'?'':x.kind;const b=el('button','',typeof x==='string'||!x.label?t:`${t} · ${x.label}`);b.type='button';b.onclick=()=>lookup(t,k);pk.append(b);}show('pickBlock',pk.children.length>0);return;}
   hero(c,e);ratings(c);facts(c,e);
   const ot=$('other');if(c.other?.title){ot.textContent=`${c.other.label} 정보 보기`;ot.onclick=()=>lookup(c.other.title,c.other.kind);}show('other',!!c.other?.title);
@@ -64,7 +66,7 @@
   finally{busy=false;}}
  async function openWork(){show('goHome',true);const e=await S.cached(info);
   // Profiles saved by older versions (or by the removed AI mode) are rebuilt.
-  const ok=e?.mode==='free'&&e.v===519&&Date.now()-(e.researched||0)<FREE_DAYS*864e5;
+  const ok=e?.mode==='free'&&e.v===520&&Date.now()-(e.researched||0)<FREE_DAYS*864e5;
   if(ok){render(await withComments(e));S.putCache(info,{}).catch(()=>{});return;}build(false);}
 
  /* ---------- home ---------- */
