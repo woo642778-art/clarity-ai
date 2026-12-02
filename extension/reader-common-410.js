@@ -78,8 +78,10 @@ var ClarityReader41=(()=>{'use strict';
   return {sample:big?String(big.innerText||big.textContent||'').replace(/\s+/g,' ').trim().slice(0,240):'',inside,containers:named.length,first:named.slice(0,6).map(e=>`${tag(e)} 글자 ${String(e.textContent||'').trim().length}`),taken:comments518().slice(0,3).map(t=>t.slice(0,30)),frames:frames.slice(0,5)};}
  // Handed to the work page through extension storage (too long for the address).
  async function shareComments518(work){try{const items=comments518();if(!items.length)return 0;await storage('set',{clarityPageComments518:{work:String(work||'').slice(0,120),host:location.hostname,items,at:Date.now()}});return items.length;}catch{return 0;}}
- async function clearBookmarks(){await storage('set',{[BKEY]:[]});}
- async function removeBookmark(id){const list=await bookmarks();await storage('set',{[BKEY]:list.filter(b=>b.id!==id)});}
+ // 5.22.0: deleted bookmarks are remembered (address and time) so the per-site copies never bring them back after a reinstall.
+ const TKEY='clarityDeleted522';async function tomb(urls){try{const t=(await storage('get',[TKEY]))?.[TKEY]||{};const now=Date.now();for(const u of urls)if(u)t[page(u)||u]=now;const keep=Object.entries(t).sort((a,b)=>b[1]-a[1]).slice(0,600);await storage('set',{[TKEY]:Object.fromEntries(keep)});}catch{}}
+ async function clearBookmarks(){const list=await bookmarks();await tomb(list.map(b=>b.url));await storage('set',{[BKEY]:[]});}
+ async function removeBookmark(id){const list=await bookmarks();await tomb(list.filter(b=>b.id===id).map(b=>b.url));await storage('set',{[BKEY]:list.filter(b=>b.id!==id)});}
  async function bookmarkTarget(b){const u=url(b.url);if(!u)return b.url;const f=family(b.url);if(!f)return b.url;try{const idx=(await storage('get',['clarityFamily56:'+f]))?.['clarityFamily56:'+f]?.origins||{};let best=u.origin,bt=-1;for(const [o,t] of Object.entries(idx))if(t>bt&&url(o+'/')){best=o;bt=t;}return best===u.origin?b.url:best+u.pathname+u.search;}catch{return b.url;}}
  async function setBookmarkPending(b,target){await storage('set',{[PKEY]:{url:page(target),y:b.y,max:b.max,progress:b.progress,anchor:b.anchor,at:Date.now()}});}
  async function takeBookmarkPending(current){const v=(await storage('get',[PKEY]))?.[PKEY];if(!v||v.url!==current||!(Date.now()-v.at<60000))return null;await storage('set',{[PKEY]:null});if(!Number.isFinite(v.y)&&!Number.isFinite(v.progress))return null;return {url:v.url,y:Number.isFinite(v.y)?v.y:0,progress:v.progress,anchor:v.anchor,at:Date.now()};}

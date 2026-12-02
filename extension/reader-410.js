@@ -67,17 +67,23 @@
     storage, a copy of only its own bookmarks (without the cover pictures) and its reading positions, so a site never learns what
     is read elsewhere. After a fresh install the first visit to each site merges that copy back once (never removing anything);
     the copy is written only after that check, so an empty new install cannot overwrite it. */
+ // 5.22.0: the settings go into each site's copy too (on/off switches and speeds, nothing about what is read), and deleted
+ // bookmarks are listed so a restore never brings them back.
+ const SETKEYS=['settings','clarityQuiet596','clarityTts521'];
  const BK520='clarity520.backup',FLAG520='clarityRestored520',fam520=C.family(location.href);let restored520=false,bkTimer520=0;
  const mine520=b=>(b?.family||C.family(b?.url||''))===fam520;
- async function backup520(){if(!restored520||!fam520)return;try{const list=(await C.bookmarks()).filter(mine520).map(({thumb,...b})=>b).slice(0,150);const p=await C.load(origin);const rows=(p.rows||[]).slice(0,30);
-  if(!list.length&&!rows.length){localStorage.removeItem(BK520);return;}localStorage.setItem(BK520,JSON.stringify({v:1,at:Date.now(),family:fam520,bookmarks:list,rows}));}catch{}}
+ async function backup520(){if(!restored520||!fam520)return;try{const list=(await C.bookmarks()).filter(mine520).map(({thumb,...b})=>b).slice(0,150);const p=await C.load(origin);const rows=(p.rows||[]).slice(0,30);/* 5.22.0 */const st=(await C.storage('get',['clarityDeleted522',...SETKEYS]))||{};const deleted=Object.fromEntries(Object.entries(st.clarityDeleted522||{}).filter(([u])=>C.family(u)===fam520));const settings={};for(const k of SETKEYS)if(st[k]!=null)settings[k]=st[k];
+  if(!list.length&&!rows.length&&!Object.keys(deleted).length){localStorage.removeItem(BK520);return;}localStorage.setItem(BK520,JSON.stringify({v:1,at:Date.now(),family:fam520,bookmarks:list,rows,deleted,settings}));}catch{}}
  async function restore520(){let got=null;try{if(!fam520)return null;const flags=(await C.storage('get',[FLAG520]))?.[FLAG520]||{};if(!flags[fam520]){let bk=null;try{bk=JSON.parse(localStorage.getItem(BK520)||'null');}catch{}
-   if(bk&&bk.v===1){const list=await C.bookmarks(),have=new Set(list.map(b=>C.page(b.url)));const add=(bk.bookmarks||[]).filter(b=>b&&C.url(b.url)&&!have.has(C.page(b.url)));
+   if(bk&&bk.v===1){const cur=(await C.storage('get',['clarityDeleted522',...SETKEYS]))||{};const tombs={...(bk.deleted||{})};for(const [u,t] of Object.entries(cur.clarityDeleted522||{}))tombs[u]=Math.max(t,tombs[u]||0);
+    const dead=b=>{const t=tombs[C.page(b.url)];return t&&t>=(b.at||0);};
+    const list=await C.bookmarks(),have=new Set(list.map(b=>C.page(b.url)));const add=(bk.bookmarks||[]).filter(b=>b&&C.url(b.url)&&!have.has(C.page(b.url))&&!dead(b));
+    const set={};if(Object.keys(bk.deleted||{}).length)set.clarityDeleted522=tombs;for(const k of SETKEYS)if(cur[k]==null&&bk.settings?.[k]!=null)set[k]=bk.settings[k];if(Object.keys(set).length)await C.storage('set',set);
     if(add.length)await C.storage('set',{clarityBookmarks594:[...list,...add].sort((x,y)=>(y.at||0)-(x.at||0)).slice(0,300)});
     const p=await C.load(origin),known=new Set((p.rows||[]).map(r=>r.url));const rows=(bk.rows||[]).filter(r=>r&&typeof r.url==='string'&&C.url(r.url)?.origin===origin&&!known.has(r.url));
     if(rows.length){p.rows=[...(p.rows||[]),...rows].sort((x,y)=>(y.at||0)-(x.at||0)).slice(0,30);await C.write(origin,p);}got={bookmarks:add.length,rows:rows.length};}
    flags[fam520]=Date.now();await C.storage('set',{[FLAG520]:flags});}}catch{}restored520=true;backup520();return got;}
- a?.storage?.onChanged?.addListener((changes,area)=>{if(area!=='local'||!restored520||!(changes.clarityBookmarks594||changes[C.key(origin)]))return;clearTimeout(bkTimer520);bkTimer520=setTimeout(backup520,800);});
+ a?.storage?.onChanged?.addListener((changes,area)=>{if(area!=='local'||!restored520||!(changes.clarityBookmarks594||changes[C.key(origin)]||changes.clarityDeleted522||SETKEYS.some(k=>changes[k])))return;clearTimeout(bkTimer520);bkTimer520=setTimeout(backup520,800);});
  restore520().then(r=>{if(r?.rows)refresh({allowHome:true});});
  refresh({allowHome:true});
 })();
