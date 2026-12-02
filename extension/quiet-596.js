@@ -25,12 +25,16 @@
     for its parent (a <p> list), and text written straight into a block with <br> counts for that block; the block with the most
     text is the chapter when it holds at least 1,500 characters. Comment areas, menus and forms are left out. */
  const SKIP='[data-cq-host],header,nav,footer,aside,form,[id*="comment" i],[class*="comment" i],[class*="cmt" i],[class*="reply" i],[id*="bo_vc" i]';
- function novelBox(){if(R.landing(location.href))return null;const score=new Map();
-  for(const e of document.querySelectorAll('p,div,article,section,td,pre')){if(e.closest(SKIP))continue;let own=0;
-   if(e.tagName==='P'){own=(e.textContent||'').trim().length;}else for(const n of e.childNodes)if(n.nodeType===3)own+=n.textContent.trim().length;
-   if(own<15)continue;const owner=e.tagName==='P'?e.parentElement:e;if(owner)score.set(owner,(score.get(owner)||0)+own);}
-  let best=null,bs=0;for(const [e,v] of score)if(v>bs){bs=v;best=e;}
-  if(!best||bs<1500)return null;const links=[...best.querySelectorAll('a')].reduce((t,x)=>t+(x.textContent||'').trim().length,0);if(links>bs*.3)return null;/* a list of links (a home page) is not a chapter */const r=best.getBoundingClientRect();return r.height>innerHeight*.8?{box:best,chars:bs}:null;}
+ function novelBox(){if(R.landing(location.href)||!document.body)return null;const tot=new Map();let all=0;
+  // 5.19.1: toki writes each line of a novel in its own block, so lines are not counted per paragraph any more: every piece of
+  // text (spaces removed, links, buttons and comment areas left out) counts for all the blocks around it, and the deepest block
+  // holding at least 60 % of the page's text (and 1,200 characters) is the chapter.
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let n=w.nextNode();n;n=w.nextNode()){const len=n.textContent.replace(/\s+/g,'').length;if(len<2)continue;const el=n.parentElement;if(!el||el.closest(SKIP+',a,script,style,noscript,button,select,option,label,textarea'))continue;
+   all+=len;for(let e=el;e&&e!==document.body;e=e.parentElement)tot.set(e,(tot.get(e)||0)+len);}
+  if(all<1200)return null;let best=null,bd=-1;
+  for(const [e,v] of tot){if(v<Math.max(1200,all*.6))continue;let d=0;for(let x=e;x;x=x.parentElement)d++;if(d>bd){bd=d;best=e;}}
+  if(!best)return null;const r=best.getBoundingClientRect();return r.height>innerHeight*.8?{box:best,chars:tot.get(best),all}:null;}
  function isChapter(){if(novelBox())return true;if(R.landing(location.href))return false;const {loaded,all}=chapterImages();const total=loaded.reduce((s,i)=>s+i.getBoundingClientRect().height,0);
   return (loaded.length>=3&&total>innerHeight*2.2)||(loaded.length>=1&&all.length>=4&&total>innerHeight*.6);}
  function lca(list){let path=[];for(let n=list[0];n;n=n.parentElement)path.push(n);for(const el of list.slice(1)){path=path.filter(p=>p.contains(el));}return path[0]||document.body;}
@@ -210,8 +214,8 @@
  /* 5.18.0: 문제 해결 > 조용한 화면 진단 */
  api.runtime?.onMessage?.addListener((m,sn,reply)=>{if(m?.type!=='clarity518-quiet-diag')return;const run=async()=>{const st=(await store('get',['settings']))?.settings||{};const {loaded,all}=chapterImages();
    const imgs=[...document.images].filter(i=>!i.closest('[data-cq-host]'));const desc=i=>{const r=i.getBoundingClientRect();const data=[...i.attributes].filter(a=>/^data-/.test(a.name)).map(a=>a.name+(looksImg(a.value)?'=img':'')).slice(0,3).join(',');return `${Math.round(r.width)}x${Math.round(r.height)} nat ${i.naturalWidth}x${i.naturalHeight} src=${(i.getAttribute('src')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,40)}${data?' ['+data+']':''}`;};
-   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.19.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
-    `상태: 실행=${on} · 모드=${mode||'-'}${document.documentElement.classList.contains('clarity-quiet-text')?' (글)':''} · 재시도=${tries}/${late}`,`소설 본문: ${(()=>{const n=novelBox();return n?`${n.chars}자 (${n.box.tagName.toLowerCase()}${n.box.id?'#'+n.box.id:''}${typeof n.box.className==='string'&&n.box.className.trim()?'.'+n.box.className.trim().split(/\s+/)[0]:''})`:'찾지 못함';})()}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
+   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.19.1 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
+    `상태: 실행=${on} · 모드=${mode||'-'}${document.documentElement.classList.contains('clarity-quiet-text')?' (글)':''} · 재시도=${tries}/${late}`,`소설 본문: ${(()=>{const n=novelBox();return n?`${n.chars}/${n.all}자 (${n.box.tagName.toLowerCase()}${n.box.id?'#'+n.box.id:''}${typeof n.box.className==='string'&&n.box.className.trim()?'.'+n.box.className.trim().split(/\s+/)[0]:''})`:(()=>{let all=0;const tot=new Map();const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let x=tw.nextNode();x;x=tw.nextNode()){const len=x.textContent.replace(/\s+/g,'').length;if(len<2)continue;all+=len;const pe=x.parentElement;if(pe)tot.set(pe,(tot.get(pe)||0)+len);}const top=[...tot.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,v])=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/)[0]:'')+' '+v);return `찾지 못함 (전체 글자 ${all}, 글이 많은 곳: ${top.join(' / ')})`;})();})()}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
     ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];
    /* 5.18.1: pictures that are not <img> (canvas, background images, frames), the biggest picture containers, and the comments */
    const tag=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'');

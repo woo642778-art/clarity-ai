@@ -51,13 +51,23 @@ var ClarityReader41=(()=>{'use strict';
   const BODY='.cmt_contents,.cmt-content,.cmt_content,.comment-content,.comment_content,.comment-text,.comment_text,.cmt-text,.cmt_text,.media-content,.reply-content,.reply_content,.co-content,[class*="comment-body" i],[class*="cmt_body" i]';
   const roots=[...document.querySelectorAll(ROOT)].filter(e=>!e.closest('[data-cq-host],script,style,form,textarea')&&!e.matches('form,textarea,input,button'));if(!roots.length)return [];
   let bodies=[];for(const r of roots)bodies.push(...r.querySelectorAll(BODY));
-  // Without known body classes: the leaf-most blocks inside the comment list.
-  if(!bodies.length)for(const r of roots)bodies.push(...[...r.querySelectorAll('li,article,p,div')].filter(e=>!e.querySelector('li,article,p,div')));
-  const UI=/^(?:답글|답변|신고|삭제|수정|추천|비추천|좋아요|싫어요|댓글|댓글\s*쓰기|로그인|더\s*보기|접기|펼치기|등록|취소|등록순|최신순|인기순|추천순|공감순|오래된순|평점|별점|베스트|전체|\d+(?:[.,]\d+)?\s*(?:\/\s*\d+(?:[.,]\d+)?)?\s*(?:점|개|명)?|[★☆✩✪⭐\s]+)$/;
-  const out=[],seen=new Set();for(const b of new Set(bodies)){if(b.closest('form,textarea,[data-cq-host]'))continue;
-   let t=String(b.innerText||b.textContent||'').split('\n').map(x=>x.trim()).filter(x=>x&&!UI.test(x)&&!/^(?:\d{2,4}[.\-/]\d{1,2}([.\-/]\d{1,2})?|\d{1,2}:\d{2})/.test(x)&&!/^\d+\s*(?:분|시간|일|주|달|개월|년)\s*전$/.test(x)).join(' ');
-   if(!/[가-힣a-zA-Z]{2,}/.test(t)||/^[★☆✩✪⭐\d\s./점]+$/.test(t))continue;
-   if(/https?:\/\/|www\.|\.(?:com|net|kr|xyz|me)\b|텔레그램|카톡|문의/i.test(t))continue;/* links and contact lines are spam, not reader talk */t=t.replace(/\s+/g,' ').trim();if(t.length<2||t.length>400||seen.has(t))continue;seen.add(t);out.push(t.slice(0,240));if(out.length>=15)break;}
+  // Without known body classes (5.19.1): the text of each block inside the comment area, after leaving out what is not comment
+  // text (names, dates, stars, counts, buttons, sort and rating widgets), whatever tags the site uses.
+  const META='button,a,time,select,option,input,textarea,label,svg,[class*="date" i],[class*="time" i],[class*="name" i],[class*="nick" i],[class*="author" i],[class*="writer" i],[class*="rating" i],[class*="star" i],[class*="score" i],[class*="count" i],[class*="cnt" i],[class*="like" i],[class*="vote" i],[class*="report" i],[class*="sort" i],[class*="dist" i],[class*="title" i],[class*="btn" i],[class*="login" i]';
+  const INLINE=/^(?:SPAN|B|I|EM|STRONG|FONT|U|S|SMALL|MARK|Q|CITE)$/;
+  const UI=/^(?:답글|답변|신고|삭제|수정|추천|비추천|좋아요|싫어요|댓글|댓글\s*쓰기|로그인|회원가입|더\s*보기|접기|펼치기|등록|취소|등록순|최신순|인기순|추천순|공감순|오래된순|평점|별점|베스트|전체|\d+(?:[.,]\d+)?\s*(?:\/\s*\d+(?:[.,]\d+)?)?\s*(?:점|개|명|%)?|[★☆✩✪⭐🚩💬\s]+)$/;
+  const TIME=/^(?:\d{2,4}[.\-/]\d{1,2}([.\-/]\d{1,2})?|\d{1,2}:\d{2})|^\d+\s*(?:초|분|시간|일|주|달|개월|년)\s*전$/;
+  const SUMMARY=/명\s*평가|추천\s*\d+\s*%|로그인이?\s*필요|회원\s*가입|댓글\s*\d+\s*개|^\d\s*★|평균\s*평점|작성하려면/;
+  const groups=new Map();
+  if(!bodies.length)for(const r of roots){const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode()){const t=n.textContent.replace(/\s+/g,' ').trim();if(!t)continue;
+    const el=n.parentElement;if(!el)continue;const m=el.closest(META+',form,script,style,[data-cq-host]');if(m&&(r.contains(m)||m===r))continue;
+    let blk=el;while(blk!==r&&INLINE.test(blk.tagName)&&blk.parentElement)blk=blk.parentElement;if(!groups.has(blk))groups.set(blk,[]);groups.get(blk).push(t);}}
+  const texts=bodies.length?[...new Set(bodies)].filter(b=>!b.closest('form,textarea,[data-cq-host]')).map(b=>String(b.innerText||b.textContent||'').split('\n')):[...groups.values()];
+  const out=[],seen=new Set();for(const parts of texts){
+   let t=parts.map(x=>String(x).replace(/[🚩💬]/g,'').trim()).filter(x=>x&&!UI.test(x)&&!TIME.test(x)).join(' ').replace(/\s+/g,' ').trim();
+   if(!/[가-힣a-zA-Z]{2,}/.test(t)||/^[★☆✩✪⭐\d\s./점%]+$/.test(t)||SUMMARY.test(t))continue;
+   if(/https?:\/\/|www\.|\.(?:com|net|kr|xyz|me)\b|텔레그램|카톡|문의/i.test(t))continue;/* links and contact lines are spam, not reader talk */
+   if(t.length<2||t.length>400||seen.has(t))continue;seen.add(t);out.push(t.slice(0,240));if(out.length>=15)break;}
   return out;}
  // 5.18.1: for the diagnostic report: which comment containers the page has and what was taken from them.
  function commentDebug518(){const tag=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'');
