@@ -24,6 +24,7 @@ SOURCES = [
     "manifest.json",
     "src/core.js",
     "src/ocr.js",
+    "src/ocr-worker.js",
     "src/background.js",
     "src/content.js",
     "popup/popup.html",

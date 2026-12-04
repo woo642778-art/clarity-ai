@@ -151,9 +151,22 @@
     if (S.enabled) item(S.showOriginal ? '번역 보기' : '원문(중국어) 보기', function () { updateSetting({ showOriginal: !S.showOriginal }); });
     if (S.enabled && S.imageMode !== 'off') item('화면의 이미지 번역', function () { translateVisibleImages(true); });
     item('페이지 다시 번역', function () { memo.clear(); rescanAll(true); });
+    item('진단 정보', showDiagnostics);
     var meta = document.createElement('div'); meta.className = 'meta';
     meta.textContent = '텍스트 ' + translatedCount + '개 · 이미지 ' + imagesDone + '개 번역됨 (이미지는 기기 안에서 인식)';
     m.appendChild(meta);
+  }
+
+  function showDiagnostics() {
+    var local = '대기 ' + pendingText.size + ' · 요청 중 ' + inFlight + ' · 실패 후 재시도 ' + failedCount +
+      ' · 이미지 완료 ' + imagesDone + ' / 대기 ' + imgQueue.length + ' / 오류 ' + imgErrors;
+    TBT.sendMessage({ type: 'diag' }, 5000).then(function (d) {
+      var o = d.ocr, e = d.engine;
+      toast(local + ' | 엔진 ' + (e.last || '-') + (e.googlePausedSec ? ' (Google 휴식 ' + e.googlePausedSec + '초)' : '') +
+        ' | OCR ' + o.mode + (o.initMs ? ' 로드 ' + (o.initMs / 1000).toFixed(1) + '초' : '') +
+        (o.images ? ' · 평균 ' + (o.avgMs / 1000).toFixed(1) + '초/장' : '') + ' · 대기열 ' + o.queue +
+        ((o.lastError || lastError || lastImageError) ? ' | 마지막 오류: ' + (o.lastError || lastError || lastImageError) : ''), 12000);
+    }, function () { toast(local + (lastError ? ' | 마지막 오류: ' + lastError : ''), 12000); });
   }
 
   function updateSetting(patch) {
@@ -174,7 +187,9 @@
   // ======================================================================
   // Text translation
   // ======================================================================
-  var SKIP_SEL = 'script,style,noscript,textarea,code,pre,[contenteditable=""],[contenteditable="true"],.notranslate,[translate="no"],[data-tbt-ui]';
+  // Page opt-out markers (.notranslate, translate="no") are ignored on purpose:
+  // shops put them on prices, badges and titles the user needs to read.
+  var SKIP_SEL = 'script,style,noscript,textarea,code,pre,[contenteditable=""],[contenteditable="true"],[data-tbt-ui]';
   var ATTRS = ['placeholder', 'title', 'alt', 'aria-label'];
 
   var textRec = new WeakMap();   // Text -> { orig, tr, applied }
@@ -183,9 +198,10 @@
   var trackedEls = new Set();
   var pendingText = new Set();
   var pendingAttr = [];
-  var attempts = new Map();      // text -> failed attempts
-  var translatedCount = 0;
+  var attempts = new Map();      // text -> failed attempts (retried with backoff)
+  var translatedCount = 0, failedCount = 0, lastError = '';
   var flushTimer = null, inFlight = 0;
+  var MAX_IN_FLIGHT = 3;
 
   function splitWs(s) {
     var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
@@ -199,19 +215,30 @@
 
   var churn = new WeakMap();      // Text -> { n, t0 } page-driven rewrites
 
+  function cachedKo(core) { return memo.get('ko|' + core); }
+
   function considerText(node) {
     var v = node.nodeValue;
     if (!v || !TBT.hasHan(v)) return;
     var rec = textRec.get(node);
-    if (rec && v === rec.applied) return;           // our own write
     if (rec) {
-      // Countdown timers and tickers rewrite the same node every second:
-      // stop re-translating a node that changes more than 4 times a minute.
+      if (v === rec.applied) return;                // our own write
+      if (v === rec.orig) {
+        // The framework re-rendered the same source text: put the translation back now.
+        rec.applied = useOriginal() ? rec.orig : rec.tr;
+        if (node.nodeValue !== rec.applied) node.nodeValue = rec.applied;
+        return;
+      }
+      // Countdown timers and tickers write new text every second:
+      // stop re-translating a node that gets more than 4 new values a minute.
       var now = Date.now(), c = churn.get(node);
       if (!c || now - c.t0 > 60000) { c = { n: 0, t0: now }; churn.set(node, c); }
       if (++c.n > 4) return;
     }
     if (skipElement(node.parentElement)) return;
+    // Text already translated on this page (lists repeat a lot): apply without waiting.
+    var p = splitWs(v), ko = p.core && cachedKo(p.core);
+    if (ko) { applyEntry({ kind: 'text', node: node, orig: v, lead: p.lead, trail: p.trail }, p.lead + ko + p.trail); return; }
     pendingText.add(node);
   }
 
@@ -238,8 +265,10 @@
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     var n;
     while ((n = walker.nextNode())) considerText(n);
-    if (el) considerAttrs(el);
+    if (el) { considerAttrs(el); if (el.shadowRoot) adoptShadow(el); }
     if (root.querySelectorAll) {
+      var hosts = root.querySelectorAll('*');
+      for (var h = 0; h < hosts.length; h++) if (hosts[h].shadowRoot) adoptShadow(hosts[h]);
       var list = root.querySelectorAll('[placeholder],[title],[alt],[aria-label],input[type=button],input[type=submit]');
       for (var i = 0; i < list.length; i++) considerAttrs(list[i]);
       if (S.imageMode !== 'off') {
@@ -248,6 +277,28 @@
       }
     }
     scheduleFlush();
+  }
+
+  // Open shadow roots (web components) are separate trees: observe and scan each one.
+  var shadowSeen = new WeakSet();
+  function adoptShadow(host) {
+    var sr = host.shadowRoot;
+    if (!sr || shadowSeen.has(sr) || host.hasAttribute('data-tbt-ui')) return;
+    shadowSeen.add(sr);
+    if (observer) observer.observe(sr, OBS_OPTS);
+    scan(sr);
+  }
+  function sweepShadows() {
+    if (!document.body || !S.enabled) return;
+    var all = document.body.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) if (all[i].shadowRoot) adoptShadow(all[i]);
+  }
+
+  function onScreen(node) {
+    var el = node.nodeType === 3 ? node.parentElement : node;
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.top < (window.innerHeight || 800) && (r.width > 0 || r.height > 0);
   }
 
   function inViewport(node) {
@@ -263,17 +314,33 @@
     flushTimer = setTimeout(function () { flushTimer = null; flush(); }, delay == null ? 80 : delay);
   }
 
+  function retryLater(entries, core) {
+    var n = (attempts.get(core) || 0) + 1;
+    attempts.set(core, n);
+    if (n > 12) return;                                   // about ten minutes of trying
+    var delay = Math.min(30000, 1500 * Math.pow(2, n - 1));
+    setTimeout(function () {
+      entries.forEach(function (e) {
+        if (e.kind === 'text') { if (e.node.isConnected && e.node.nodeValue === e.orig) pendingText.add(e.node); }
+        else if (e.el.isConnected) pendingAttr.push({ el: e.el, attr: e.attr });
+      });
+      scheduleFlush(0);
+    }, delay);
+  }
+
   function flush() {
-    if (!S.enabled || inFlight >= 2) { if (S.enabled) scheduleFlush(250); return; }
+    if (!S.enabled) return;
+    if (inFlight >= MAX_IN_FLIGHT) { scheduleFlush(120); return; }
     var nodes = [];
     pendingText.forEach(function (n) { nodes.push(n); });
     var attrs = pendingAttr.splice(0, pendingAttr.length);
     if (!nodes.length && !attrs.length) return;
 
-    // Visible nodes first; keep the rest queued for the next round.
-    var visible = [], later = [];
-    nodes.forEach(function (n) { (inViewport(n) ? visible : later).push(n); });
-    var batchNodes = visible.concat(later).slice(0, 150);
+    // What is on screen goes first, in a small batch so it comes back fast;
+    // then the next two screens; then the rest of the page.
+    var screen = [], near = [], rest = [];
+    nodes.forEach(function (n) { (onScreen(n) ? screen : inViewport(n) ? near : rest).push(n); });
+    var batchNodes = screen.length ? screen.slice(0, 80) : near.length ? near.slice(0, 150) : rest.slice(0, 200);
     batchNodes.forEach(function (n) { pendingText.delete(n); });
 
     var byText = new Map();
@@ -288,6 +355,8 @@
       if (!v || (rec && v === rec.applied)) return;
       var p = splitWs(v);
       if (!p.core || !TBT.hasHan(p.core)) return;
+      var ko = cachedKo(p.core);
+      if (ko) { applyEntry({ kind: 'text', node: node, orig: v, lead: p.lead, trail: p.trail }, p.lead + ko + p.trail); return; }
       add(p.core, { kind: 'text', node: node, orig: v, lead: p.lead, trail: p.trail });
     });
     attrs.forEach(function (it) {
@@ -301,28 +370,25 @@
     });
 
     var texts = Array.from(byText.keys());
-    if (!texts.length) { if (pendingText.size) scheduleFlush(30); return; }
+    if (pendingText.size || pendingAttr.length) scheduleFlush(20); // keep the pipeline full
+    if (!texts.length) return;
 
     inFlight++; setBusy(texts.length);
     translate(texts, 'auto', 'ko').then(function (tr) {
       texts.forEach(function (t, i) {
         var ko = tr[i];
-        if (!ko) return;
+        if (!ko) { failedCount++; retryLater(byText.get(t), t); return; }  // engine skipped it
+        attempts.delete(t);
         byText.get(t).forEach(function (e) { applyEntry(e, e.lead + ko + e.trail); });
       });
     }).catch(function (err) {
-      texts.forEach(function (t) {
-        var n = (attempts.get(t) || 0) + 1;
-        attempts.set(t, n);
-        if (n < 4) byText.get(t).forEach(function (e) {
-          if (e.kind === 'text') pendingText.add(e.node); else pendingAttr.push({ el: e.el, attr: e.attr });
-        });
-      });
-      toast('번역 실패: ' + ((err && err.message) || err) + ' (잠시 후 재시도)');
-      return new Promise(function (r) { setTimeout(r, 4000); });
+      lastError = String((err && err.message) || err);
+      failedCount += texts.length;
+      texts.forEach(function (t) { retryLater(byText.get(t), t); });
+      toast('번역 서버 응답 지연: 자동으로 다시 시도합니다');
     }).then(function () {
       inFlight--; setBusy(-texts.length);
-      if (pendingText.size || pendingAttr.length) scheduleFlush(30);
+      if (pendingText.size || pendingAttr.length) scheduleFlush(0);
     });
   }
 
@@ -375,6 +441,10 @@
   // Mutation observer
   // ======================================================================
   var observer = null;
+  var OBS_OPTS = {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ATTRS.concat(['src', 'srcset', 'value'])
+  };
   function onMutations(list) {
     for (var i = 0; i < list.length; i++) {
       var m = list[i];
@@ -399,10 +469,7 @@
   function startObserver() {
     if (observer || !document.body) return;
     observer = new MutationObserver(onMutations);
-    observer.observe(document.body, {
-      childList: true, subtree: true, characterData: true,
-      attributes: true, attributeFilter: ATTRS.concat(['src', 'srcset', 'value'])
-    });
+    observer.observe(document.body, OBS_OPTS);
   }
 
   function rescanAll(force) {
@@ -426,7 +493,7 @@
   // ======================================================================
   var imgState = new WeakMap(); // img -> { src, srcset, url, blob, status }
   var trackedImgs = new Set();
-  var imagesDone = 0;
+  var imagesDone = 0, imgErrors = 0, lastImageError = '';
   var imgQueue = [], imgActive = 0;
   var io = null;
 
@@ -478,21 +545,44 @@
     }
     if (!eligible(img)) return;
     st.status = 'queued'; st.url = url; st.manual = !!manual; imgState.set(img, st);
-    // Large product/detail images first, thumbnails after.
-    if (isBig(img) || manual) imgQueue.unshift(img); else imgQueue.push(img);
+    if (imgQueue.indexOf(img) < 0) imgQueue.push(img);
     pumpImages();
   }
 
+  // Next image: manual requests, then what is on screen from the top down, then the nearest.
+  function nextImage() {
+    var h = window.innerHeight || 800, best = -1, bestScore = Infinity;
+    for (var i = imgQueue.length - 1; i >= 0; i--) {
+      var img = imgQueue[i], st = imgState.get(img);
+      if (!st || st.status !== 'queued') { imgQueue.splice(i, 1); continue; }
+      if (!st.manual && (!img.isConnected || !nearViewport(img))) {
+        st.status = 'seen'; imgQueue.splice(i, 1); continue; // re-queued when it becomes visible
+      }
+      var r = img.getBoundingClientRect();
+      var score = st.manual ? -1e6 : (r.bottom > 0 && r.top < h) ? r.top : 1e5 + Math.abs(r.top - h / 2);
+      if (score < bestScore) { bestScore = score; best = i; }
+    }
+    if (best < 0) return null;
+    return imgQueue.splice(best, 1)[0];
+  }
+
   function pumpImages() {
-    while (imgActive < 2 && imgQueue.length) {
-      var img = imgQueue.shift(), st = imgState.get(img);
-      if (!st || st.status !== 'queued') continue;
-      // Scrolled away before its turn: drop it, it is re-queued when visible again.
-      if (!st.manual && (!img.isConnected || !nearViewport(img))) { st.status = 'seen'; continue; }
+    var img;
+    while (imgActive < 3 && (img = nextImage())) {
       imgActive++; setBusy(1);
-      translateImage(img).catch(function (err) {
-        toast('이미지 번역 실패: ' + ((err && err.message) || err), 5000);
-      }).then(function () { imgActive--; setBusy(-1); pumpImages(); });
+      (function (img) {
+        translateImage(img).catch(function (err) {
+          imgErrors++; lastImageError = String((err && err.message) || err);
+          var st = imgState.get(img);
+          if (st && (st.errors || 0) < 2) {
+            setTimeout(function () {
+              if (st.status !== 'error') return;
+              st.status = 'seen';
+              if (img.isConnected && nearViewport(img)) queueImage(img, st.manual);
+            }, 8000);
+          } else toast('이미지 번역 실패: ' + lastImageError, 5000);
+        }).then(function () { imgActive--; setBusy(-1); pumpImages(); });
+      })(img);
     }
   }
 
@@ -530,12 +620,22 @@
     });
   }
 
-  // OCR runs in the background page. If that is unavailable in this browser,
-  // run the same on-device engine here.
-  function ocrInPage(im) {
+  // Detection resolution follows the displayed size: a 170 px thumbnail does not
+  // need the 960 px pass that a full-width detail image gets.
+  function detHint(img) {
+    var r = img.getBoundingClientRect(), nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+    var base = nh > nw * 1.4 ? r.width : Math.max(r.width, r.height);
+    return Math.round(Math.min(960, Math.max(640, base * 2.5)));
+  }
+
+  // OCR runs in the background page (in a worker there). If that is unavailable
+  // in this browser, run the same on-device engine here.
+  function ocrInPage(im, hint) {
     if (typeof TBTOCR === 'undefined') return Promise.reject(new Error('OCR engine unavailable'));
     var a = TBT.ext();
-    return TBTOCR.init(a.runtime.getURL('')).then(function () { return TBTOCR.recognize(im); }).then(function (lines) {
+    return TBTOCR.init(a.runtime.getURL('')).then(function () {
+      return TBTOCR.recognize(TBTOCR.pixelsFrom(im), { maxBase: hint });
+    }).then(function (lines) {
       var blocks = TBT.buildBlocks(lines);
       return translate(blocks.map(function (b) { return b.text; }), 'auto', 'ko').then(function (tr) {
         return { w: im.naturalWidth, h: im.naturalHeight, blocks: blocks.map(function (b, i) {
@@ -545,45 +645,50 @@
     });
   }
 
-  function ocrResult(url, im) {
-    return TBT.sendMessage({ type: 'ocrImage', url: url }, 120000).catch(function (err) {
-      if (/unavailable|no response|Receiving end|Could not establish|unknown message/i.test(String(err && err.message))) return ocrInPage(im);
+  function ocrResult(url, hint, imP) {
+    return imP.then(function (im) { return im.naturalWidth; }, function () { return 0; }).then(function (nw) {
+      return TBT.sendMessage({ type: 'ocrImage', url: url, maxBase: hint, naturalWidth: nw }, 120000);
+    }).catch(function (err) {
+      if (/unavailable|no response|Receiving end|Could not establish|unknown message/i.test(String(err && err.message))) {
+        return imP.then(function (im) { return ocrInPage(im, hint); });
+      }
       throw err;
     });
   }
 
   function translateImage(img) {
     var st = imgState.get(img);
-    var url = st.url;
+    var url = st.url, hint = detHint(img);
     st.status = 'working';
-    return fetchImageData(url).then(loadImage).then(function (im) {
-      return ocrResult(url, im).then(function (res) {
-        if (imgUrl(img) !== url && img.src !== url) { st.status = 'seen'; return; } // image changed meanwhile
-        if (!res || !res.blocks || !res.blocks.some(function (b) { return b.ko; })) { st.status = 'none'; return; }
-        // Paint at natural resolution (bounded for mobile canvas limits).
-        var w = im.naturalWidth, h = im.naturalHeight;
-        var k = Math.min(1, 4096 / Math.max(w, h), Math.sqrt(12e6 / (w * h)));
-        var canvas = document.createElement('canvas');
-        canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
-        var ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
-        var sx = canvas.width / res.w, sy = canvas.height / res.h;
-        res.blocks.forEach(function (b) { if (b.ko) paintBlock(ctx, scaleBlock(b, sx, sy), canvas.width, canvas.height); });
-        return new Promise(function (resolve) {
-          canvas.toBlob(function (blob) {
-            if (!blob) { st.status = 'error'; resolve(); return; }
-            st.blob = URL.createObjectURL(blob);
-            st.src = img.getAttribute('src');
-            st.srcset = img.getAttribute('srcset');
-            st.status = 'done';
-            trackedImgs.add(img);
-            imagesDone++;
-            if (!useOriginal()) showTranslatedImage(img, st);
-            resolve();
-          }, 'image/jpeg', 0.93);
-        });
+    // Download for repainting and recognition run at the same time.
+    var imP = fetchImageData(url).then(loadImage);
+    return Promise.all([imP, ocrResult(url, hint, imP)]).then(function (r) {
+      var im = r[0], res = r[1];
+      if (imgUrl(img) !== url && img.src !== url) { st.status = 'seen'; return; } // image changed meanwhile
+      if (!res || !res.blocks || !res.blocks.some(function (b) { return b.ko; })) { st.status = 'none'; return; }
+      // Paint at natural resolution (bounded for mobile canvas limits).
+      var w = im.naturalWidth, h = im.naturalHeight;
+      var k = Math.min(1, 4096 / Math.max(w, h), Math.sqrt(12e6 / (w * h)));
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+      var ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
+      var sx = canvas.width / res.w, sy = canvas.height / res.h;
+      res.blocks.forEach(function (b) { if (b.ko) paintBlock(ctx, scaleBlock(b, sx, sy), canvas.width, canvas.height); });
+      return new Promise(function (resolve) {
+        canvas.toBlob(function (blob) {
+          if (!blob) { st.status = 'error'; resolve(); return; }
+          st.blob = URL.createObjectURL(blob);
+          st.src = img.getAttribute('src');
+          st.srcset = img.getAttribute('srcset');
+          st.status = 'done';
+          trackedImgs.add(img);
+          imagesDone++;
+          if (!useOriginal()) showTranslatedImage(img, st);
+          resolve();
+        }, 'image/jpeg', 0.93);
       });
-    }).catch(function (err) { st.status = 'error'; throw err; });
+    }).catch(function (err) { st.status = 'error'; st.errors = (st.errors || 0) + 1; throw err; });
   }
 
   function scaleBox(r, sx, sy) { return { x: r.x * sx, y: r.y * sy, w: r.w * sx, h: r.h * sy }; }
@@ -1105,14 +1210,19 @@
     document.addEventListener('submit', onSubmit, true);
     document.addEventListener('input', onFieldInput, true);
     if (S.enabled) {
+      // Load the OCR models while the page text is being translated.
+      if (IS_TOP && S.imageMode === 'auto') TBT.sendMessage({ type: 'ocrWarm' }, 60000).catch(function () { /* in-page fallback */ });
       rescanAll(false);
-      if (S.imageMode === 'auto') setTimeout(function () { translateVisibleImages(false); }, 800);
+      if (S.imageMode === 'auto') setTimeout(function () { translateVisibleImages(false); }, 300);
     }
     // Single-page navigation: re-check the query and the title periodically.
-    var lastHref = location.href, lastTitle = document.title;
+    // Web components may attach their shadow root after insertion: sweep for new ones.
+    var lastHref = location.href, lastTitle = document.title, ticks = 0;
     setInterval(function () {
+      ticks++;
       if (location.href !== lastHref) { lastHref = location.href; if (IS_TOP) checkSearchUrl(); }
       if (document.title !== lastTitle) { lastTitle = document.title; if (S.enabled && TBT.hasHan(lastTitle)) translateTitle(); }
+      if (ticks <= 30 ? ticks % 2 === 0 : ticks % 10 === 0) sweepShadows();
     }, 1000);
   }
 
@@ -1127,6 +1237,7 @@
   // Exposed for automated tests only.
   window.__tbtDebug = {
     state: function () { return { translatedCount: translatedCount, imagesDone: imagesDone, pending: pendingText.size, S: S }; },
-    paintBlock: paintBlock, wrapText: wrapText, sampleColors: sampleColors, isSearchField: isSearchField
+    paintBlock: paintBlock, wrapText: wrapText, sampleColors: sampleColors, isSearchField: isSearchField,
+    diag: function () { return TBT.sendMessage({ type: 'diag' }, 5000); }
   };
 })();

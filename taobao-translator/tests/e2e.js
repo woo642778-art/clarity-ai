@@ -139,7 +139,7 @@ async function main() {
   await check('placeholder attribute translated', async () => {
     assert.equal(await page.getAttribute('#search', 'placeholder'), '[KO]搜索宝贝');
   });
-  await check('.notranslate respected', async () => assert.equal(await text('#skip'), '不要翻译'));
+  await check('page opt-out markers (.notranslate) are translated too', async () => assert.equal(await text('#skip'), '[KO]不要翻译'));
   await check('title translated', async () => {
     await page.waitForFunction(() => document.title === '여성 원피스 - 타오바오', null, { timeout: 3000 });
   });
@@ -256,7 +256,8 @@ async function main() {
     const perr = [];
     pop.on('pageerror', (e) => perr.push(e.message));
     await pop.goto('file://' + path.join(ROOT, 'popup/popup.html'));
-    await pop.waitForFunction(() => document.getElementById('ver').textContent === 'v1.1.0', null, { timeout: 3000 });
+    const ver = 'v' + JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).version;
+    await pop.waitForFunction((v) => document.getElementById('ver').textContent === v, ver, { timeout: 3000 });
     assert.equal(await pop.$eval('#imageMode', (e) => e.value), 'auto');
     assert.equal(await pop.locator('input[type=password], input[type=text]').count(), 0, 'no API key fields');
     await pop.selectOption('#engine', 'microsoft');

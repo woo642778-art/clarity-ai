@@ -59,29 +59,72 @@ test('Korean search query detection and replacement', () => {
   assert.equal(TBT.findKoreanQuery('https://s.taobao.com/search?q=dress'), null);
 });
 
-test('translateTexts: glossary + batch endpoint + per-string fallback', async () => {
+test('translateTexts: glossary + batch endpoint + joined fallback with circuit breaker', async () => {
+  TBT._reset();
   const calls = [];
+  let joinedBreaks = false;
   global.fetch = async (url, opts) => {
-    calls.push(url);
+    const u = new URL(url);
+    const body = new URLSearchParams((opts && opts.body) || '');
+    calls.push(u.pathname.split('/').pop() + (opts && opts.method === 'POST' ? ':POST' : ':GET'));
     const ok = (obj) => ({ ok: true, status: 200, text: async () => JSON.stringify(obj) });
-    if (url.includes('translate_a/t?')) {
-      const qs = new URLSearchParams(opts.body).getAll('q');
+    if (u.pathname.endsWith('/t')) {
+      const qs = body.getAll('q');
       if (qs.includes('坏')) return { ok: true, status: 200, text: async () => '<html>Sorry</html>' };
       return ok(qs.map((q) => ['KO:' + q, 'zh-CN']));
     }
-    if (url.includes('translate_a/single?')) {
-      const q = new URL(url).searchParams.get('q');
+    if (u.pathname.endsWith('/single')) {
+      const q = u.searchParams.get('q') || body.get('q');
+      if (opts && opts.method === 'POST') {
+        // Newline-joined request: Google keeps the line breaks in the segments.
+        const lines = q.split('\n');
+        const segs = lines.map((l, i) => ['KO2:' + l + (i < lines.length - 1 && !joinedBreaks ? '\n' : ''), l]);
+        return ok([segs, null, 'zh-CN']);
+      }
       return ok([[['KO1:' + q, q]], null, 'zh-CN']);
     }
     throw new Error('unexpected ' + url);
   };
   const r = await TBT.translateTexts(['包邮', '连衣裙', '女装'], 'auto', 'ko', TBT.DEFAULTS);
   assert.deepEqual(r, ['무료배송', 'KO:连衣裙', 'KO:女装']);
-  const r2 = await TBT.translateTexts(['坏', '好'], 'auto', 'ko', TBT.DEFAULTS);
-  assert.deepEqual(r2, ['KO1:坏', 'KO1:好']);
+  // Unknown batch shape: one joined request instead of one request per string.
+  calls.length = 0;
+  const r2 = await TBT.translateTexts(['坏', '好\n吗'], 'auto', 'ko', TBT.DEFAULTS);
+  assert.deepEqual(r2, ['KO2:坏', 'KO2:好 吗']);
+  assert.deepEqual(calls, ['t:POST', 'single:POST']);
+  // The batch endpoint is now skipped.
+  calls.length = 0;
+  assert.deepEqual(await TBT.translateTexts(['裤子', '外套'], 'auto', 'ko', TBT.DEFAULTS), ['KO2:裤子', 'KO2:外套']);
+  assert.deepEqual(calls, ['single:POST']);
+  // If the joined answer loses the line breaks, fall back to one request per string.
+  joinedBreaks = true; calls.length = 0;
+  assert.deepEqual(await TBT.translateTexts(['鞋子', '帽子'], 'auto', 'ko', TBT.DEFAULTS), ['KO1:鞋子', 'KO1:帽子']);
+  assert.deepEqual(calls, ['single:POST', 'single:GET', 'single:GET']);
   // ko -> zh does not use the zh->ko glossary
+  TBT._reset();
   const r3 = await TBT.translateTexts(['원피스'], 'ko', 'zh-CN', TBT.DEFAULTS);
   assert.deepEqual(r3, ['KO:원피스']);
+  delete global.fetch;
+});
+
+test('rate limit (429) switches to Microsoft without a per-string request storm', async () => {
+  TBT._reset();
+  const seen = [];
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '');
+  const token = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 600 }) + '.sig';
+  global.fetch = async (url, opts) => {
+    seen.push(url.split('?')[0]);
+    if (url.includes('translate.googleapis.com')) return { ok: false, status: 429, text: async () => 'Too Many Requests' };
+    if (url === 'https://edge.microsoft.com/translate/auth') return { ok: true, status: 200, text: async () => token };
+    return { ok: true, status: 200, text: async () => JSON.stringify(JSON.parse(opts.body).map((x) => ({ translations: [{ text: 'MS:' + x.Text }] }))) };
+  };
+  const texts = Array.from({ length: 10 }, (_, i) => '商品' + i);
+  const r = await TBT.translateTexts(texts, 'auto', 'ko', TBT.DEFAULTS);
+  assert.deepEqual(r, texts.map((t) => 'MS:' + t));
+  assert.equal(seen.filter((u) => u.includes('googleapis')).length, 1);
+  assert.equal(TBT.engineInfo().last, 'microsoft');
+  assert.ok(TBT.engineInfo().googlePausedSec > 0);
+  TBT._reset();
   delete global.fetch;
 });
 
@@ -110,6 +153,7 @@ test('buildBlocks keeps only Chinese blocks', () => {
 });
 
 test('auto engine falls back to Microsoft (keyless) when Google fails', async () => {
+  TBT._reset();
   const seen = [];
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '');
   const token = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 600 }) + '.sig';
@@ -136,4 +180,12 @@ test('auto engine falls back to Microsoft (keyless) when Google fails', async ()
   };
   assert.deepEqual(await TBT.translateTexts(['원피스'], 'ko', 'zh-CN', { engine: 'microsoft' }), ['连衣裙']);
   delete global.fetch;
+});
+
+test('imageKey: CDN size variants of one picture share a key', () => {
+  const a = TBT.imageKey('https://img.alicdn.com/bao/uploaded/i4/2200/O1CN01ab_!!2200.jpg_460x460q90.jpg_.webp');
+  assert.equal(a, TBT.imageKey('https://g.search.alicdn.com/img/bao/uploaded/i4/2200/O1CN01ab_!!2200.jpg'));
+  assert.equal(TBT.imageKey('https://img.alicdn.com/imgextra/i1/1/O1CN01x.png?x=1'), 'ali:imgextra/i1/1/O1CN01x.png');
+  assert.notEqual(a, TBT.imageKey('https://img.alicdn.com/bao/uploaded/i4/2200/O1CN01cd_!!2200.jpg'));
+  assert.equal(TBT.imageKey('https://example.com/a.jpg'), 'https://example.com/a.jpg');
 });

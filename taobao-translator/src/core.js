@@ -6,7 +6,7 @@
 var TBT = (function () {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
 
   var DEFAULTS = {
     enabled: true,            // master switch
@@ -158,7 +158,44 @@ var TBT = (function () {
     });
   }
 
+  function httpStatus(err) {
+    var m = /HTTP (\d{3})/.exec(String(err && err.message));
+    return m ? +m[1] : 0;
+  }
+  // Rate limits and blocks: switch engine instead of hammering per-string requests.
+  function isBlocked(err) { var s = httpStatus(err); return s === 429 || s === 403 || s === 503; }
+
+  // Several strings in one `single` request, separated by newlines. Google keeps
+  // line breaks, so the translation splits back into the same number of parts.
+  function googleJoined(texts, sl, tl) {
+    var joined = texts.map(function (t) { return t.replace(/[\r\n\u2028\u2029]+/g, ' '); }).join('\n');
+    var url = GT + 'single?client=gtx&dt=t&sl=' + encodeURIComponent(sl) + '&tl=' + encodeURIComponent(tl);
+    return fetchJson(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: 'q=' + encodeURIComponent(joined)
+    }, 15000).then(function (d) {
+      var r = parseSingle(d);
+      if (r == null) throw new Error('Unexpected translation response');
+      var parts = r.replace(/\r/g, '').split('\n');
+      while (parts.length > texts.length && parts[parts.length - 1].trim() === '') parts.pop();
+      if (parts.length !== texts.length) throw new Error('joined-count');
+      return parts.map(function (x) { return x.trim(); });
+    });
+  }
+
+  var batchBrokenUntil = 0;   // the `t` endpoint answered in an unknown shape
+
   function googleFreeBatch(texts, sl, tl) {
+    function perItem() { return mapLimit(texts, 3, function (t) { return googleFreeSingle(t, sl, tl); }); }
+    function joined() {
+      if (texts.length === 1) return perItem();
+      return googleJoined(texts, sl, tl).catch(function (err) {
+        if (isBlocked(err)) throw err;
+        return perItem();
+      });
+    }
+    if (Date.now() < batchBrokenUntil) return joined();
     var body = texts.map(function (t) { return 'q=' + encodeURIComponent(t); }).join('&');
     var url = GT + 't?client=gtx&sl=' + encodeURIComponent(sl) + '&tl=' + encodeURIComponent(tl);
     return fetchJson(url, {
@@ -169,9 +206,10 @@ var TBT = (function () {
       var r = parseBatch(d, texts.length);
       if (!r) throw new Error('batch-shape');
       return r;
-    }).catch(function () {
-      // Fall back to one request per string (slower, but stable format).
-      return mapLimit(texts, 4, function (t) { return googleFreeSingle(t, sl, tl); });
+    }).catch(function (err) {
+      if (isBlocked(err)) throw err;
+      batchBrokenUntil = Date.now() + 30 * 60000;
+      return joined();
     });
   }
 
@@ -217,16 +255,26 @@ var TBT = (function () {
   // When Google fails (rate limit, format change), use Microsoft for a while.
   var googleDownUntil = 0;
 
+  var lastEngine = '';
+  function used(name) { return function (r) { lastEngine = name; return r; }; }
+
   function engineBatch(texts, sl, tl, engine) {
-    if (engine === 'microsoft') return microsoftBatch(texts, sl, tl);
-    if (engine === 'google') return googleFreeBatch(texts, sl, tl);
+    if (engine === 'microsoft') return microsoftBatch(texts, sl, tl).then(used('microsoft'));
+    if (engine === 'google') return googleFreeBatch(texts, sl, tl).then(used('google'));
     if (Date.now() < googleDownUntil) {
-      return microsoftBatch(texts, sl, tl).catch(function () { return googleFreeBatch(texts, sl, tl); });
+      return microsoftBatch(texts, sl, tl).then(used('microsoft'))
+        .catch(function () { return googleFreeBatch(texts, sl, tl).then(used('google')); });
     }
-    return googleFreeBatch(texts, sl, tl).catch(function (err) {
-      googleDownUntil = Date.now() + 5 * 60000;
-      return microsoftBatch(texts, sl, tl).catch(function () { throw err; });
+    return googleFreeBatch(texts, sl, tl).then(used('google')).catch(function (err) {
+      googleDownUntil = Date.now() + (isBlocked(err) ? 10 : 3) * 60000;
+      return microsoftBatch(texts, sl, tl).then(used('microsoft')).catch(function () { throw err; });
     });
+  }
+
+  function engineInfo() {
+    var now = Date.now();
+    return { last: lastEngine, googlePausedSec: Math.max(0, Math.round((googleDownUntil - now) / 1000)),
+      googleBatchFallback: now < batchBrokenUntil };
   }
 
   /**
@@ -250,6 +298,15 @@ var TBT = (function () {
       for (var j = 0; j < flat.length; j++) out[todoIdx[j]] = decodeEntities(flat[j], todo[j]);
       return out;
     });
+  }
+
+  // Alibaba CDNs serve one picture under many sizes/hosts:
+  //   .../bao/uploaded/i4/X.jpg_460x460q90.jpg_.webp  and  .../bao/uploaded/i4/X.jpg
+  // share one OCR result (boxes are stored relative to the analysed size).
+  function imageKey(url) {
+    var u = String(url || '').split(/[?#]/)[0];
+    var m = /\/((?:bao\/uploaded|imgextra)\/.+?\.(?:jpe?g|png|webp|gif))(?:_[^\/]*)?$/i.exec(u);
+    return m ? 'ali:' + m[1] : String(url || '');
   }
 
   // ---------- OCR post-processing ----------
@@ -401,7 +458,8 @@ var TBT = (function () {
     translateTexts: translateTexts, microsoftBatch: microsoftBatch, mergeLines: mergeLines, buildBlocks: buildBlocks,
     findKoreanQuery: findKoreanQuery, replaceQuery: replaceQuery,
     ext: ext, callApi: callApi, loadSettings: loadSettings, saveSettings: saveSettings,
-    sendMessage: sendMessage, mapLimit: mapLimit
+    sendMessage: sendMessage, mapLimit: mapLimit, engineInfo: engineInfo, imageKey: imageKey,
+    _reset: function () { googleDownUntil = 0; batchBrokenUntil = 0; msToken = null; lastEngine = ''; }
   };
 })();
 

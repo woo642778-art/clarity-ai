@@ -1,23 +1,26 @@
 /*
  * On-device Chinese OCR (PaddleOCR PP-OCRv5 mobile, ONNX Runtime Web / WASM).
  * No API key, no server: the models ship inside the extension.
+ * Works on raw RGBA pixels, so it runs in a Web Worker as well as on a page.
  *
- *   TBTOCR.init(baseUrl)        load runtime + models (baseUrl ends with '/')
- *   TBTOCR.recognize(source)    source: <img>/<canvas>/ImageBitmap
- *                               -> [{ text, score, box:{x,y,w,h}, vertical }]
+ *   TBTOCR.init(baseUrl)              load runtime + models (baseUrl ends with '/')
+ *   TBTOCR.recognize(pixels, opts)    pixels: { data: RGBA bytes, width, height }
+ *                                     opts.maxBase: detection resolution cap (px)
+ *                                     -> [{ text, score, box:{x,y,w,h}, vertical }]
+ *   TBTOCR.pixelsFrom(drawable)       <img>/<canvas>/ImageBitmap -> pixels (needs a canvas)
  */
 var TBTOCR = (function () {
   'use strict';
 
   var DET = { thresh: 0.3, boxThresh: 0.6, unclip: 1.5, minSide: 3, tile: 960, overlap: 128, maxCandidates: 1000 };
-  var REC = { height: 48, batch: 8, maxRatio: 30, minScore: 0.5 };
+  var REC = { height: 48, batch: 8, minWidth: 320, maxRatio: 30, minScore: 0.5 };
   var MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
 
   var state = { ready: null, det: null, rec: null, chars: null, base: '' };
 
   function getOrt() {
     if (typeof ort !== 'undefined') return ort;
-    if (typeof globalThis !== 'undefined' && globalThis.ort) return globalThis.ort;
+    if (typeof self !== 'undefined' && self.ort) return self.ort;
     throw new Error('ONNX Runtime not loaded');
   }
 
@@ -45,7 +48,7 @@ var TBTOCR = (function () {
       // CTC classes: 0 = blank, 1..N = dictionary, N+1 = space.
       var dict = res[2].replace(/\r/g, '').split('\n');
       if (dict.length && dict[dict.length - 1] === '') dict.pop();
-      state.chars = ['', ].concat(dict, [' ']);
+      state.chars = [''].concat(dict, [' ']);
       return o.InferenceSession.create(new Uint8Array(res[0]), opts).then(function (det) {
         state.det = det;
         return o.InferenceSession.create(new Uint8Array(res[1]), opts);
@@ -54,41 +57,58 @@ var TBTOCR = (function () {
     return state.ready;
   }
 
-  function canvas(w, h) {
-    if (typeof OffscreenCanvas !== 'undefined') {
-      try { return new OffscreenCanvas(w, h); } catch (e) { /* fall through */ }
-    }
-    var c = document.createElement('canvas'); c.width = w; c.height = h; return c;
-  }
-
-  // Let queued messages (text translation requests) run between heavy steps.
+  // Let other work (messages, page events) run between heavy steps.
   function yieldToEvents() { return new Promise(function (r) { setTimeout(r, 0); }); }
 
-  function sourceSize(src) {
-    return { w: src.naturalWidth || src.videoWidth || src.width, h: src.naturalHeight || src.videoHeight || src.height };
+  /** Bilinear sample of channel c at a fractional source position (clamped). */
+  function sampler(px) {
+    var W = px.width, H = px.height, d = px.data;
+    return function (x, y, out) {
+      if (x < 0) x = 0; else if (x > W - 1) x = W - 1;
+      if (y < 0) y = 0; else if (y > H - 1) y = H - 1;
+      var x0 = x | 0, y0 = y | 0, x1 = x0 + 1 < W ? x0 + 1 : x0, y1 = y0 + 1 < H ? y0 + 1 : y0;
+      var fx = x - x0, fy = y - y0;
+      var a = (y0 * W + x0) * 4, b = (y0 * W + x1) * 4, c = (y1 * W + x0) * 4, e = (y1 * W + x1) * 4;
+      for (var k = 0; k < 3; k++) {
+        out[k] = (d[a + k] * (1 - fx) + d[b + k] * fx) * (1 - fy) + (d[c + k] * (1 - fx) + d[e + k] * fx) * fy;
+      }
+    };
   }
 
   // ---------------------------------------------------------------- detection
-  function detScale(W, H) {
+  function detScale(W, H, maxBase) {
     var tall = H > W * 1.4;
     var base = tall ? W : Math.max(W, H);
-    if (base > DET.tile) return DET.tile / base;
+    var cap = Math.min(DET.tile, maxBase || DET.tile);
+    if (base > cap) return cap / base;
     if (base < 480) return Math.min(2, 720 / base);
     return 1;
   }
 
-  function toDetTensor(img, w, h) {
-    var o = getOrt();
-    var W = Math.max(32, Math.ceil(w / 32) * 32), H = Math.max(32, Math.ceil(h / 32) * 32);
-    var n = W * H, data = new Float32Array(3 * n);  // zero = mean colour padding
-    var px = img.data;
-    for (var y = 0; y < h; y++) {
-      for (var x = 0; x < w; x++) {
-        var i = (y * w + x) * 4, j = y * W + x;
+  /** Normalised BGR tensor of one tile of the scaled image, padded to /32. */
+  function detTensor(px, s, ty, SW, th) {
+    var o = getOrt(), sample = sampler(px), rgb = [0, 0, 0], acc = [0, 0, 0];
+    var W = Math.max(32, Math.ceil(SW / 32) * 32), H = Math.max(32, Math.ceil(th / 32) * 32);
+    var n = W * H, data = new Float32Array(3 * n);   // zero = mean colour padding
+    var inv = 1 / s, smooth = s < 0.6;                 // 4-tap average when shrinking a lot
+    var q = 0.25 * inv;
+    for (var y = 0; y < th; y++) {
+      var sy = (y + ty + 0.5) * inv - 0.5;
+      for (var x = 0; x < SW; x++) {
+        var sx = (x + 0.5) * inv - 0.5;
+        if (smooth) {
+          acc[0] = acc[1] = acc[2] = 0;
+          sample(sx - q, sy - q, rgb); acc[0] += rgb[0]; acc[1] += rgb[1]; acc[2] += rgb[2];
+          sample(sx + q, sy - q, rgb); acc[0] += rgb[0]; acc[1] += rgb[1]; acc[2] += rgb[2];
+          sample(sx - q, sy + q, rgb); acc[0] += rgb[0]; acc[1] += rgb[1]; acc[2] += rgb[2];
+          sample(sx + q, sy + q, rgb); acc[0] += rgb[0]; acc[1] += rgb[1]; acc[2] += rgb[2];
+          rgb[0] = acc[0] / 4; rgb[1] = acc[1] / 4; rgb[2] = acc[2] / 4;
+        } else sample(sx, sy, rgb);
+        var j = y * W + x;
         // BGR channel order, ImageNet normalisation (PaddleOCR DetResizeForTest/NormalizeImage)
-        data[j] = (px[i + 2] / 255 - MEAN[0]) / STD[0];
-        data[n + j] = (px[i + 1] / 255 - MEAN[1]) / STD[1];
-        data[2 * n + j] = (px[i] / 255 - MEAN[2]) / STD[2];
+        data[j] = (rgb[2] / 255 - MEAN[0]) / STD[0];
+        data[n + j] = (rgb[1] / 255 - MEAN[1]) / STD[1];
+        data[2 * n + j] = (rgb[0] / 255 - MEAN[2]) / STD[2];
       }
     }
     return { tensor: new o.Tensor('float32', data, [1, 3, H, W]), W: W, H: H };
@@ -126,22 +146,17 @@ var TBTOCR = (function () {
     return boxes;
   }
 
-  function detect(src) {
-    var sz = sourceSize(src), s = detScale(sz.w, sz.h);
-    var SW = Math.max(1, Math.round(sz.w * s)), SH = Math.max(1, Math.round(sz.h * s));
+  function detect(px, maxBase) {
+    var s = detScale(px.width, px.height, maxBase);
+    var SW = Math.max(1, Math.round(px.width * s)), SH = Math.max(1, Math.round(px.height * s));
     var tiles = [], step = DET.tile - DET.overlap;
     if (SH <= DET.tile) tiles.push(0);
     else for (var t = 0; ; t += step) { if (t + DET.tile >= SH) { tiles.push(Math.max(0, SH - DET.tile)); break; } tiles.push(t); }
-    var c = canvas(SW, Math.min(SH, DET.tile)), ctx = c.getContext('2d', { willReadFrequently: true });
     var all = [];
     return tiles.reduce(function (p, ty, ti) {
       return p.then(yieldToEvents).then(function () {
         var th = Math.min(DET.tile, SH - ty);
-        ctx.clearRect(0, 0, c.width, c.height);
-        // Draw the tile region of the scaled image.
-        ctx.drawImage(src, 0, ty / s, sz.w, th / s, 0, 0, SW, th);
-        var img = ctx.getImageData(0, 0, SW, th);
-        var inp = toDetTensor(img, SW, th);
+        var inp = detTensor(px, s, ty, SW, th);
         var feeds = {}; feeds[state.det.inputNames[0]] = inp.tensor;
         return state.det.run(feeds).then(function (out) {
           var prob = out[state.det.outputNames[0]].data;
@@ -171,39 +186,33 @@ var TBTOCR = (function () {
     return { text: text.trim(), score: k ? conf / k : 0 };
   }
 
-  function recognizeBoxes(src, boxes) {
-    var o = getOrt(), Hh = REC.height;
+  function recognizeBoxes(px, boxes) {
+    var o = getOrt(), Hh = REC.height, sample = sampler(px), rgb = [0, 0, 0];
     var items = boxes.map(function (b, i) {
       var vertical = b.h >= b.w * 1.5 && b.h > Hh * 0.8;
       var ratio = vertical ? b.h / b.w : b.w / b.h;
       return { i: i, b: b, vertical: vertical, ratio: Math.min(REC.maxRatio, Math.max(0.3, ratio)) };
     }).sort(function (a, b) { return a.ratio - b.ratio; });
-    var results = new Array(boxes.length);
-    var batches = [];
+    var results = new Array(boxes.length), batches = [];
     for (var i = 0; i < items.length; i += REC.batch) batches.push(items.slice(i, i + REC.batch));
     return batches.reduce(function (p, batch) {
       return p.then(yieldToEvents).then(function () {
-        var maxR = Math.max(320 / Hh, batch[batch.length - 1].ratio);
+        var maxR = Math.max(REC.minWidth / Hh, batch[batch.length - 1].ratio);
         var W = Math.ceil(Hh * maxR / 8) * 8;
-        var plane = Hh * W, data = new Float32Array(batch.length * 3 * plane);
-        var c = canvas(W, Hh), ctx = c.getContext('2d', { willReadFrequently: true });
+        var plane = Hh * W, data = new Float32Array(batch.length * 3 * plane); // zero padding = grey
         batch.forEach(function (it, bi) {
-          var b = it.b, tw = Math.min(W, Math.max(8, Math.ceil(Hh * it.ratio)));
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.clearRect(0, 0, W, Hh);
-          if (it.vertical) {
-            // Rotate 90° counter-clockwise (PaddleOCR rot90) so the column reads left-to-right.
-            ctx.translate(0, Hh); ctx.rotate(-Math.PI / 2);
-            ctx.drawImage(src, b.x, b.y, b.w, b.h, 0, 0, Hh, tw);
-          } else {
-            ctx.drawImage(src, b.x, b.y, b.w, b.h, 0, 0, tw, Hh);
-          }
-          var px = ctx.getImageData(0, 0, tw, Hh).data, off = bi * 3 * plane;
+          var b = it.b, tw = Math.min(W, Math.max(8, Math.ceil(Hh * it.ratio))), off = bi * 3 * plane;
           for (var y = 0; y < Hh; y++) for (var x = 0; x < tw; x++) {
-            var s = (y * tw + x) * 4, d = y * W + x;
-            data[off + d] = px[s + 2] / 127.5 - 1;          // B
-            data[off + plane + d] = px[s + 1] / 127.5 - 1;  // G
-            data[off + 2 * plane + d] = px[s] / 127.5 - 1;  // R
+            if (it.vertical) {
+              // Rotate 90° counter-clockwise (PaddleOCR rot90): the column reads left-to-right.
+              sample(b.x + b.w - (y + 0.5) * b.w / Hh - 0.5, b.y + (x + 0.5) * b.h / tw - 0.5, rgb);
+            } else {
+              sample(b.x + (x + 0.5) * b.w / tw - 0.5, b.y + (y + 0.5) * b.h / Hh - 0.5, rgb);
+            }
+            var d = y * W + x;
+            data[off + d] = rgb[2] / 127.5 - 1;              // B
+            data[off + plane + d] = rgb[1] / 127.5 - 1;      // G
+            data[off + 2 * plane + d] = rgb[0] / 127.5 - 1;  // R
           }
         });
         var feeds = {}; feeds[state.rec.inputNames[0]] = new o.Tensor('float32', data, [batch.length, 3, Hh, W]);
@@ -218,16 +227,29 @@ var TBTOCR = (function () {
     }, Promise.resolve()).then(function () { return results; });
   }
 
-  function recognize(src) {
-    return init(state.base).then(function () { return detect(src); }).then(function (boxes) {
+  function recognize(px, opts) {
+    opts = opts || {};
+    if (!state.ready) return Promise.reject(new Error('OCR not initialised'));
+    return state.ready.then(function () { return detect(px, opts.maxBase); }).then(function (boxes) {
       if (!boxes.length) return [];
-      return recognizeBoxes(src, boxes);
+      return recognizeBoxes(px, boxes);
     }).then(function (lines) {
       return lines.filter(function (l) { return l && l.text && l.score >= REC.minScore; });
     });
   }
 
-  return { init: init, recognize: recognize, _dbBoxes: dbBoxes, _detScale: detScale, DET: DET, REC: REC };
+  function pixelsFrom(src) {
+    var w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, c;
+    if (typeof OffscreenCanvas !== 'undefined') { try { c = new OffscreenCanvas(w, h); } catch (e) { c = null; } }
+    if (!c) { c = document.createElement('canvas'); c.width = w; c.height = h; }
+    var ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(src, 0, 0, w, h);
+    var d = ctx.getImageData(0, 0, w, h);
+    return { data: d.data, width: w, height: h };
+  }
+
+  return { init: init, recognize: recognize, pixelsFrom: pixelsFrom,
+    _dbBoxes: dbBoxes, _detScale: detScale, _sampler: sampler, DET: DET, REC: REC };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = TBTOCR;
