@@ -1,0 +1,25 @@
+:root { color-scheme: light dark; --accent: #ff5000; --bg: #fff; --fg: #1d1d1f; --muted: #777; --line: #e6e6e6; --card: #f6f6f7; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #f2f2f2; --muted: #a0a0a5; --line: #333; --card: #2a2a2d; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 300px; max-width: 520px; padding: 14px; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background: var(--bg); color: var(--fg); }
+header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
+section { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.row:last-of-type { border-bottom: 0; }
+.col { display: flex; flex-direction: column; gap: 5px; padding: 8px 0; }
+.col span { font-size: 13px; color: var(--muted); }
+input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+select, input[type=password], input[type=text] { width: 100%; font-size: 16px; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+button { width: 100%; font-size: 15px; padding: 10px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; }
+.hint { font-size: 12px; color: var(--muted); margin: 4px 0; }
+.hint a { color: var(--accent); }
+footer { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.switch { position: relative; width: 50px; height: 30px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: #bbb; border-radius: 15px; transition: .2s; }
+.switch span::before { content: ""; position: absolute; width: 26px; height: 26px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: .2s; }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::before { transform: translateX(20px); }
+.hidden { display: none; }

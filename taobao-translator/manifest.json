@@ -1,0 +1,59 @@
+{
+  "manifest_version": 2,
+  "name": "타오바오 한국어 번역기",
+  "short_name": "타오바오 번역",
+  "version": "1.0.0",
+  "description": "Taobao/Tmall 페이지·이미지·판매자 채팅을 한국어로 자동 번역하고, 한국어 검색어와 메시지를 중국어로 바꿉니다.",
+  "icons": {
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.taobao.com/*",
+        "*://*.tmall.com/*",
+        "*://*.tmall.hk/*"
+      ],
+      "js": ["src/core.js", "src/content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "background": {
+    "scripts": ["src/core.js", "src/background.js"],
+    "persistent": false
+  },
+  "browser_action": {
+    "default_title": "타오바오 번역 설정",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "options_ui": {
+    "page": "popup/popup.html",
+    "open_in_tab": true
+  },
+  "permissions": [
+    "storage",
+    "*://*.taobao.com/*",
+    "*://*.tmall.com/*",
+    "*://*.tmall.hk/*",
+    "*://*.alicdn.com/*",
+    "*://*.taobaocdn.com/*",
+    "https://translate.googleapis.com/*",
+    "https://translation.googleapis.com/*",
+    "https://vision.googleapis.com/*",
+    "https://api.ocr.space/*"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "taobao-ko-translator@local.invalid",
+      "strict_min_version": "109.0"
+    }
+  }
+}

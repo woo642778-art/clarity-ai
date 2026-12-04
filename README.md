@@ -62,6 +62,10 @@ Spatial interpolation, lightweight CNN, Anime4K, ONNX super-resolution; adaptive
 
 Read [Architecture](docs/ARCHITECTURE.md), [Development history](docs/CHANGELOG.md), [Known issues](docs/KNOWN_ISSUES.md), [Build guide](docs/BUILD.md), [Model inventory](docs/MODELS.md), and [Recovery notes](docs/RECOVERY.md).
 
+## Other projects in this repository
+
+[taobao-translator/](taobao-translator/README.md): Orion iOS extension that translates Taobao/Tmall pages, product images and seller chat into Korean, and Korean search queries into Chinese.
+
 ## Licensing
 
 Third-party models are retrieved from their publishers rather than checked into Git. The detector is declared AGPL-3.0 by its publisher; the public ESR export is BSD-3-Clause; other model and runtime notices must be audited before redistributing a built installer. The project does not claim a blanket license for all components. Use only content you are authorized to process. Public CI defaults to publishing a report, not the installer.

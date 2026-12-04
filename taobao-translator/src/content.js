@@ -1,0 +1,967 @@
+/*
+ * Content script: translates Taobao/Tmall pages into Korean.
+ *  - page text and attributes (live, follows infinite scroll and chat)
+ *  - product images via OCR (auto for large images, manual for the rest)
+ *  - Korean search queries -> Chinese (URL rewrite + Enter interception)
+ *  - Korean -> Chinese helper bar for any text field (seller chat)
+ */
+(function () {
+  'use strict';
+  if (window.__tbtLoaded) return;
+  window.__tbtLoaded = true;
+
+  var IS_TOP = (function () { try { return window === window.top; } catch (e) { return false; } })();
+  var S = {}; for (var dk in TBT.DEFAULTS) S[dk] = TBT.DEFAULTS[dk];
+  var started = false;
+
+  // ======================================================================
+  // Transport
+  // ======================================================================
+  var memo = new Map(); // tl|text -> translation (page-local cache)
+
+  function translateRemote(texts, sl, tl) {
+    return TBT.sendMessage({ type: 'translate', texts: texts, sl: sl, tl: tl }, 25000).catch(function (err) {
+      // Background unavailable: try direct requests from the page context.
+      if (/unavailable|timeout|no response|Receiving end|Could not establish/i.test(String(err && err.message))) {
+        return TBT.translateTexts(texts, sl, tl, S);
+      }
+      throw err;
+    });
+  }
+
+  function translate(texts, sl, tl) {
+    var out = new Array(texts.length), miss = [], missIdx = [];
+    texts.forEach(function (t, i) {
+      var k = tl + '|' + t;
+      if (memo.has(k)) out[i] = memo.get(k); else { miss.push(t); missIdx.push(i); }
+    });
+    if (!miss.length) return Promise.resolve(out);
+    return translateRemote(miss, sl, tl).then(function (tr) {
+      tr.forEach(function (t, j) { out[missIdx[j]] = t; if (t) memo.set(tl + '|' + miss[j], t); });
+      return out;
+    });
+  }
+
+  function useOriginal() { return !S.enabled || S.showOriginal; }
+
+  // ======================================================================
+  // UI (shadow DOM so page CSS cannot touch it and it is never translated)
+  // ======================================================================
+  var ui = null;
+
+  function buildUi() {
+    if (ui || !document.documentElement) return ui;
+    var host = document.createElement('div');
+    host.setAttribute('data-tbt-ui', '');
+    host.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;';
+    var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+    var style = document.createElement('style');
+    style.textContent = [
+      ':host{all:initial}',
+      '*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-tap-highlight-color:transparent}',
+      '.fab{position:fixed;right:12px;bottom:110px;width:46px;height:46px;border-radius:23px;border:0;background:#ff5000;color:#fff;font-size:17px;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;touch-action:none}',
+      '.fab.off{background:#8a8a8a}',
+      '.fab .dot{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#1a73e8;color:#fff;font-size:11px;line-height:18px;text-align:center;display:none}',
+      '.fab.busy .dot{display:block}',
+      '.menu{position:fixed;right:12px;bottom:164px;width:230px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:6px;display:none;color:#222}',
+      '.menu.open{display:block}',
+      '.menu button{display:block;width:100%;border:0;background:none;text-align:left;padding:12px 12px;font-size:15px;color:#222;border-radius:10px}',
+      '.menu button:active{background:#f2f2f2}',
+      '.menu .meta{font-size:11px;color:#888;padding:6px 12px 4px}',
+      '.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);max-width:88vw;background:rgba(30,30,30,.92);color:#fff;font-size:13px;line-height:1.4;padding:9px 14px;border-radius:10px;display:none}',
+      '.toast.show{display:block}',
+      '.bar{position:fixed;left:8px;right:8px;background:#fff;border:1px solid #ddd;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.2);padding:8px 10px;display:none;color:#222}',
+      '.bar.show{display:flex;gap:8px;align-items:center}',
+      '.bar .txt{flex:1;min-width:0}',
+      '.bar .zh{font-size:15px;line-height:1.35;word-break:break-all;max-height:4.1em;overflow:auto}',
+      '.bar .back{font-size:11px;color:#777;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.bar button{border:0;border-radius:9px;padding:9px 11px;font-size:14px;font-weight:600;white-space:nowrap}',
+      '.bar .apply{background:#ff5000;color:#fff}',
+      '.bar .close{background:#eee;color:#444;padding:9px 9px}'
+    ].join('\n');
+    root.appendChild(style);
+
+    var fab = document.createElement('button');
+    fab.className = 'fab'; fab.textContent = '한';
+    var dot = document.createElement('span'); dot.className = 'dot'; fab.appendChild(dot);
+    var menu = document.createElement('div'); menu.className = 'menu';
+    var toast = document.createElement('div'); toast.className = 'toast';
+    var bar = document.createElement('div'); bar.className = 'bar';
+    bar.innerHTML = '<div class="txt"><div class="zh"></div><div class="back"></div></div><button class="apply">바꾸기</button><button class="close">✕</button>';
+    root.appendChild(fab); root.appendChild(menu); root.appendChild(toast); root.appendChild(bar);
+    document.documentElement.appendChild(host);
+
+    ui = { host: host, root: root, fab: fab, dot: dot, menu: menu, toast: toast, bar: bar };
+    setupFab();
+    return ui;
+  }
+
+  function ensureUiAttached() {
+    if (ui && !ui.host.isConnected && document.documentElement) document.documentElement.appendChild(ui.host);
+  }
+
+  var toastTimer = null, lastToast = '', lastToastAt = 0;
+  function toast(msg, ms) {
+    if (!IS_TOP && !ui) buildUi();
+    if (!buildUi()) return;
+    var now = Date.now();
+    if (msg === lastToast && now - lastToastAt < 20000) return; // do not spam
+    lastToast = msg; lastToastAt = now;
+    ui.toast.textContent = msg;
+    ui.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { ui.toast.classList.remove('show'); }, ms || 3500);
+  }
+
+  function setupFab() {
+    var fab = ui.fab, menu = ui.menu;
+    fab.style.display = (IS_TOP && S.fab) ? '' : 'none';
+    var startX = 0, startY = 0, moved = false, baseRight = 12, baseBottom = 110;
+    fab.addEventListener('touchstart', function (e) {
+      var t = e.touches[0]; startX = t.clientX; startY = t.clientY; moved = false;
+      baseRight = parseFloat(fab.style.right) || 12; baseBottom = parseFloat(fab.style.bottom) || 110;
+    }, { passive: true });
+    fab.addEventListener('touchmove', function (e) {
+      var t = e.touches[0], dx = t.clientX - startX, dy = t.clientY - startY;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 8) return;
+      moved = true; e.preventDefault();
+      var r = Math.min(Math.max(4, baseRight - dx), window.innerWidth - 50);
+      var b = Math.min(Math.max(4, baseBottom - dy), window.innerHeight - 50);
+      fab.style.right = r + 'px'; fab.style.bottom = b + 'px';
+      menu.style.right = r + 'px'; menu.style.bottom = (b + 54) + 'px';
+    }, { passive: false });
+    fab.addEventListener('click', function () {
+      if (moved) { moved = false; return; }
+      renderMenu(); menu.classList.toggle('open');
+    });
+    document.addEventListener('click', function (e) {
+      if (e.target !== ui.host) menu.classList.remove('open');
+    }, true);
+  }
+
+  function renderMenu() {
+    var m = ui.menu;
+    m.innerHTML = '';
+    function item(label, fn) {
+      var b = document.createElement('button'); b.textContent = label;
+      b.addEventListener('click', function (e) { e.stopPropagation(); m.classList.remove('open'); fn(); });
+      m.appendChild(b);
+    }
+    item(S.enabled ? '번역 끄기' : '번역 켜기', function () { updateSetting({ enabled: !S.enabled }); });
+    if (S.enabled) item(S.showOriginal ? '번역 보기' : '원문(중국어) 보기', function () { updateSetting({ showOriginal: !S.showOriginal }); });
+    if (S.enabled && S.imageMode !== 'off') item('화면의 이미지 번역', function () { translateVisibleImages(true); });
+    item('페이지 다시 번역', function () { memo.clear(); rescanAll(true); });
+    var meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = '텍스트 ' + translatedCount + '개 · 이미지 ' + imagesDone + '개 번역됨' + (TBT.ocrReady(S) ? '' : ' · 이미지 번역: 설정에서 API 키 필요');
+    m.appendChild(meta);
+  }
+
+  function updateSetting(patch) {
+    for (var k in patch) S[k] = patch[k];
+    TBT.saveSettings(S).catch(function () { /* storage unavailable: apply locally only */ });
+    applySettings();
+  }
+
+  var busyCount = 0;
+  function setBusy(delta) {
+    busyCount = Math.max(0, busyCount + delta);
+    if (!ui) return;
+    ui.fab.classList.toggle('busy', busyCount > 0);
+    ui.dot.textContent = busyCount > 99 ? '99+' : String(busyCount);
+    ui.fab.classList.toggle('off', !S.enabled);
+  }
+
+  // ======================================================================
+  // Text translation
+  // ======================================================================
+  var SKIP_SEL = 'script,style,noscript,textarea,code,pre,[contenteditable=""],[contenteditable="true"],.notranslate,[translate="no"],[data-tbt-ui]';
+  var ATTRS = ['placeholder', 'title', 'alt', 'aria-label'];
+
+  var textRec = new WeakMap();   // Text -> { orig, tr, applied }
+  var tracked = new Set();       // Text nodes we changed (for toggling)
+  var attrRec = new WeakMap();   // Element -> { attr: { orig, tr, applied } }
+  var trackedEls = new Set();
+  var pendingText = new Set();
+  var pendingAttr = [];
+  var attempts = new Map();      // text -> failed attempts
+  var translatedCount = 0;
+  var flushTimer = null, inFlight = 0;
+
+  function splitWs(s) {
+    var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
+    return { lead: m[1], core: m[2], trail: m[3] };
+  }
+
+  function skipElement(el) {
+    if (!el) return true;
+    try { return !!el.closest(SKIP_SEL); } catch (e) { return false; }
+  }
+
+  var churn = new WeakMap();      // Text -> { n, t0 } page-driven rewrites
+
+  function considerText(node) {
+    var v = node.nodeValue;
+    if (!v || !TBT.hasHan(v)) return;
+    var rec = textRec.get(node);
+    if (rec && v === rec.applied) return;           // our own write
+    if (rec) {
+      // Countdown timers and tickers rewrite the same node every second:
+      // stop re-translating a node that changes more than 4 times a minute.
+      var now = Date.now(), c = churn.get(node);
+      if (!c || now - c.t0 > 60000) { c = { n: 0, t0: now }; churn.set(node, c); }
+      if (++c.n > 4) return;
+    }
+    if (skipElement(node.parentElement)) return;
+    pendingText.add(node);
+  }
+
+  function considerAttrs(el) {
+    if (!el || el.nodeType !== 1 || skipElement(el)) return;
+    for (var i = 0; i < ATTRS.length; i++) {
+      var a = ATTRS[i], v = el.getAttribute(a);
+      if (!v || !TBT.hasHan(v)) continue;
+      var r = attrRec.get(el);
+      if (r && r[a] && r[a].applied === v) continue;
+      pendingAttr.push({ el: el, attr: a });
+    }
+    if ((el.tagName === 'INPUT') && /^(button|submit|reset)$/i.test(el.type) && TBT.hasHan(el.value)) {
+      pendingAttr.push({ el: el, attr: 'value' });
+    }
+  }
+
+  function scan(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { considerText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    var el = root.nodeType === 1 ? root : null;
+    if (el && skipElement(el)) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var n;
+    while ((n = walker.nextNode())) considerText(n);
+    if (el) considerAttrs(el);
+    if (root.querySelectorAll) {
+      var list = root.querySelectorAll('[placeholder],[title],[alt],[aria-label],input[type=button],input[type=submit]');
+      for (var i = 0; i < list.length; i++) considerAttrs(list[i]);
+      if (S.imageMode !== 'off') {
+        var imgs = root.tagName === 'IMG' ? [root] : root.querySelectorAll('img');
+        for (var j = 0; j < imgs.length; j++) watchImage(imgs[j]);
+      }
+    }
+    scheduleFlush();
+  }
+
+  function inViewport(node) {
+    var el = node.nodeType === 3 ? node.parentElement : node;
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect();
+    var h = window.innerHeight || 800;
+    return r.bottom > -h * 0.5 && r.top < h * 2 && (r.width > 0 || r.height > 0);
+  }
+
+  function scheduleFlush(delay) {
+    if (flushTimer || !S.enabled) return;
+    flushTimer = setTimeout(function () { flushTimer = null; flush(); }, delay == null ? 80 : delay);
+  }
+
+  function flush() {
+    if (!S.enabled || inFlight >= 2) { if (S.enabled) scheduleFlush(250); return; }
+    var nodes = [];
+    pendingText.forEach(function (n) { nodes.push(n); });
+    var attrs = pendingAttr.splice(0, pendingAttr.length);
+    if (!nodes.length && !attrs.length) return;
+
+    // Visible nodes first; keep the rest queued for the next round.
+    var visible = [], later = [];
+    nodes.forEach(function (n) { (inViewport(n) ? visible : later).push(n); });
+    var batchNodes = visible.concat(later).slice(0, 150);
+    batchNodes.forEach(function (n) { pendingText.delete(n); });
+
+    var byText = new Map();
+    function add(core, entry) {
+      if (!byText.has(core)) byText.set(core, []);
+      byText.get(core).push(entry);
+    }
+    batchNodes.forEach(function (node) {
+      if (!node.isConnected) return;
+      var rec = textRec.get(node);
+      var v = node.nodeValue;
+      if (!v || (rec && v === rec.applied)) return;
+      var p = splitWs(v);
+      if (!p.core || !TBT.hasHan(p.core)) return;
+      add(p.core, { kind: 'text', node: node, orig: v, lead: p.lead, trail: p.trail });
+    });
+    attrs.forEach(function (it) {
+      if (!it.el.isConnected) return;
+      var v = it.attr === 'value' ? it.el.value : it.el.getAttribute(it.attr);
+      if (!v || !TBT.hasHan(v)) return;
+      var r = attrRec.get(it.el);
+      if (r && r[it.attr] && r[it.attr].applied === v) return;
+      var p = splitWs(v);
+      add(p.core, { kind: 'attr', el: it.el, attr: it.attr, orig: v, lead: p.lead, trail: p.trail });
+    });
+
+    var texts = Array.from(byText.keys());
+    if (!texts.length) { if (pendingText.size) scheduleFlush(30); return; }
+
+    inFlight++; setBusy(texts.length);
+    translate(texts, 'auto', 'ko').then(function (tr) {
+      texts.forEach(function (t, i) {
+        var ko = tr[i];
+        if (!ko) return;
+        byText.get(t).forEach(function (e) { applyEntry(e, e.lead + ko + e.trail); });
+      });
+    }).catch(function (err) {
+      texts.forEach(function (t) {
+        var n = (attempts.get(t) || 0) + 1;
+        attempts.set(t, n);
+        if (n < 4) byText.get(t).forEach(function (e) {
+          if (e.kind === 'text') pendingText.add(e.node); else pendingAttr.push({ el: e.el, attr: e.attr });
+        });
+      });
+      toast('번역 실패: ' + ((err && err.message) || err) + ' (잠시 후 재시도)');
+      return new Promise(function (r) { setTimeout(r, 4000); });
+    }).then(function () {
+      inFlight--; setBusy(-texts.length);
+      if (pendingText.size || pendingAttr.length) scheduleFlush(30);
+    });
+  }
+
+  function applyEntry(e, translated) {
+    if (e.kind === 'text') {
+      var node = e.node;
+      if (!node.isConnected || node.nodeValue !== e.orig) return; // changed meanwhile
+      var rec = { orig: e.orig, tr: translated, applied: useOriginal() ? e.orig : translated };
+      textRec.set(node, rec);
+      tracked.add(node);
+      translatedCount++;
+      if (rec.applied !== node.nodeValue) node.nodeValue = rec.applied;
+    } else {
+      var el = e.el, cur = e.attr === 'value' ? el.value : el.getAttribute(e.attr);
+      if (cur !== e.orig) return;
+      var r = attrRec.get(el) || {};
+      r[e.attr] = { orig: e.orig, tr: translated, applied: useOriginal() ? e.orig : translated };
+      attrRec.set(el, r); trackedEls.add(el);
+      setAttrValue(el, e.attr, r[e.attr].applied);
+    }
+  }
+
+  function setAttrValue(el, attr, v) {
+    if (attr === 'value') { if (el.value !== v) el.value = v; }
+    else if (el.getAttribute(attr) !== v) el.setAttribute(attr, v);
+  }
+
+  function applyTextMode() {
+    var orig = useOriginal();
+    tracked.forEach(function (node) {
+      if (!node.isConnected) { tracked.delete(node); return; }
+      var rec = textRec.get(node);
+      if (!rec || node.nodeValue !== rec.applied) return; // page changed it, leave alone
+      rec.applied = orig ? rec.orig : rec.tr;
+      node.nodeValue = rec.applied;
+    });
+    trackedEls.forEach(function (el) {
+      if (!el.isConnected) { trackedEls.delete(el); return; }
+      var r = attrRec.get(el); if (!r) return;
+      Object.keys(r).forEach(function (a) {
+        var cur = a === 'value' ? el.value : el.getAttribute(a);
+        if (cur !== r[a].applied) return;
+        r[a].applied = orig ? r[a].orig : r[a].tr;
+        setAttrValue(el, a, r[a].applied);
+      });
+    });
+  }
+
+  // ======================================================================
+  // Mutation observer
+  // ======================================================================
+  var observer = null;
+  function onMutations(list) {
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (m.type === 'childList') {
+        for (var j = 0; j < m.addedNodes.length; j++) {
+          var n = m.addedNodes[j];
+          if (n === (ui && ui.host)) continue;
+          scan(n);
+        }
+      } else if (m.type === 'characterData') {
+        considerText(m.target);
+      } else if (m.type === 'attributes') {
+        var t = m.target;
+        if (t.tagName === 'IMG' && (m.attributeName === 'src' || m.attributeName === 'srcset')) onImageSrcChange(t);
+        else considerAttrs(t);
+      }
+    }
+    if (pendingText.size || pendingAttr.length) scheduleFlush();
+    ensureUiAttached();
+  }
+
+  function startObserver() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(onMutations);
+    observer.observe(document.body, {
+      childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ATTRS.concat(['src', 'srcset', 'value'])
+    });
+  }
+
+  function rescanAll(force) {
+    if (force) { attempts.clear(); }
+    if (document.title && TBT.hasHan(document.title)) translateTitle();
+    scan(document.body);
+  }
+
+  var titleOrig = null, titleTr = null;
+  function translateTitle() {
+    var t = document.title;
+    if (t === titleTr) return;
+    titleOrig = t;
+    translate([t], 'auto', 'ko').then(function (r) {
+      if (r[0] && document.title === titleOrig) { titleTr = r[0]; if (!useOriginal()) document.title = titleTr; }
+    }).catch(function () { /* title is cosmetic */ });
+  }
+
+  // ======================================================================
+  // Image translation (OCR -> translate -> repaint into a blob URL)
+  // ======================================================================
+  var imgState = new WeakMap(); // img -> { src, srcset, url, blob, status }
+  var trackedImgs = new Set();
+  var imagesDone = 0;
+  var imgQueue = [], imgActive = 0;
+  var io = null;
+
+  function imgUrl(img) {
+    var u = img.currentSrc || img.src || '';
+    return /^https?:/.test(u) ? u : '';
+  }
+
+  function isBig(img) {
+    var r = img.getBoundingClientRect();
+    return r.width >= Math.min(300, window.innerWidth * 0.6);
+  }
+
+  function eligible(img) {
+    if (!img.isConnected || skipElement(img)) return false;
+    var r = img.getBoundingClientRect();
+    if (r.width < 48 || r.height < 48) return false;
+    if (img.complete && img.naturalWidth && (img.naturalWidth < 80 || img.naturalHeight < 40)) return false;
+    return !!imgUrl(img);
+  }
+
+  function watchImage(img) {
+    if (!io && 'IntersectionObserver' in window) {
+      io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting || S.imageMode !== 'auto' || useOriginal()) return;
+          var img = en.target;
+          if (isBig(img) || S.autoThumbs) queueImage(img, false);
+        });
+      }, { threshold: 0.2 });
+    }
+    if (io && !imgState.has(img)) { imgState.set(img, { status: 'seen' }); io.observe(img); }
+  }
+
+  function queueImage(img, manual) {
+    if (!TBT.ocrReady(S)) {
+      if (manual) toast('이미지 번역을 쓰려면 확장 설정에서 OCR API 키를 입력하세요', 5000);
+      return;
+    }
+    var st = imgState.get(img) || {};
+    var url = imgUrl(img);
+    if (!url || st.blob && st.url === url) return;
+    if ((st.status === 'queued' || st.status === 'working' || st.status === 'none' || st.status === 'error') && st.url === url && !manual) return;
+    if (!img.complete || !img.naturalWidth) {
+      img.addEventListener('load', function () { queueImage(img, manual); }, { once: true });
+      return;
+    }
+    if (!eligible(img)) return;
+    st.status = 'queued'; st.url = url; imgState.set(img, st);
+    imgQueue.push(img);
+    pumpImages();
+  }
+
+  function pumpImages() {
+    while (imgActive < 2 && imgQueue.length) {
+      var img = imgQueue.shift();
+      imgActive++; setBusy(1);
+      translateImage(img).catch(function (err) {
+        toast('이미지 번역 실패: ' + ((err && err.message) || err), 5000);
+      }).then(function () { imgActive--; setBusy(-1); pumpImages(); });
+    }
+  }
+
+  function translateVisibleImages(manual) {
+    var imgs = document.querySelectorAll('img'), h = window.innerHeight, n = 0;
+    for (var i = 0; i < imgs.length; i++) {
+      var r = imgs[i].getBoundingClientRect();
+      if (r.bottom > 0 && r.top < h && r.width >= 48) { if (!imgState.has(imgs[i])) imgState.set(imgs[i], { status: 'seen' }); queueImage(imgs[i], manual); n++; }
+    }
+    if (manual && TBT.ocrReady(S)) toast(n ? '이미지 ' + n + '개 번역 중…' : '화면에 번역할 이미지가 없습니다');
+  }
+
+  function loadImage(src) {
+    return new Promise(function (resolve, reject) {
+      var im = new Image();
+      im.onload = function () { resolve(im); };
+      im.onerror = function () { reject(new Error('image decode failed')); };
+      im.src = src;
+    });
+  }
+
+  function fetchImageData(url) {
+    return TBT.sendMessage({ type: 'fetchImage', url: url }, 30000).catch(function () {
+      return fetch(url, { credentials: 'omit' }).then(function (r) {
+        if (!r.ok) throw new Error('image HTTP ' + r.status);
+        return r.blob();
+      }).then(function (b) {
+        return new Promise(function (res, rej) {
+          var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(b);
+        });
+      });
+    });
+  }
+
+  // Render the image into a canvas no larger than the limits; returns {canvas, base64}.
+  function prepareCanvas(im) {
+    var maxSide = S.ocrEngine === 'ocrspace' ? 2000 : 4000, maxArea = 12e6;
+    var w = im.naturalWidth, h = im.naturalHeight;
+    var scale = Math.min(1, maxSide / Math.max(w, h), Math.sqrt(maxArea / (w * h)));
+    for (var attempt = 0; attempt < 5; attempt++) {
+      var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+      var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(im, 0, 0, cw, ch);
+      var dataUrl = c.toDataURL('image/jpeg', 0.88);
+      var b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      // OCR.space free tier rejects files over 1 MB.
+      if (S.ocrEngine !== 'ocrspace' || b64.length * 0.75 < 950000) return { canvas: c, base64: b64 };
+      scale *= 0.8;
+    }
+    throw new Error('이미지가 너무 큽니다');
+  }
+
+  function translateImage(img) {
+    var st = imgState.get(img);
+    var url = st.url;
+    st.status = 'working';
+    return fetchImageData(url).then(loadImage).then(function (im) {
+      var prep = prepareCanvas(im);
+      return TBT.sendMessage({
+        type: 'ocrImage', base64: prep.base64, w: prep.canvas.width, h: prep.canvas.height, cacheKey: url
+      }, 70000).then(function (res) {
+        if (imgUrl(img) !== url && img.src !== url) { st.status = 'seen'; return; } // image changed meanwhile
+        if (!res || !res.blocks || !res.blocks.length) { st.status = 'none'; return; }
+        var canvas = prep.canvas;
+        if (res.w !== canvas.width || res.h !== canvas.height) {
+          // Cached result from a different render size: redraw at that size.
+          canvas = document.createElement('canvas'); canvas.width = res.w; canvas.height = res.h;
+          canvas.getContext('2d').drawImage(im, 0, 0, res.w, res.h);
+        }
+        var ctx = canvas.getContext('2d');
+        res.blocks.forEach(function (b) { if (b.ko) paintBlock(ctx, b, canvas.width, canvas.height); });
+        return new Promise(function (resolve) {
+          canvas.toBlob(function (blob) {
+            if (!blob) { st.status = 'error'; resolve(); return; }
+            st.blob = URL.createObjectURL(blob);
+            st.src = img.getAttribute('src');
+            st.srcset = img.getAttribute('srcset');
+            st.status = 'done';
+            trackedImgs.add(img);
+            imagesDone++;
+            if (!useOriginal()) showTranslatedImage(img, st);
+            resolve();
+          }, 'image/jpeg', 0.92);
+        });
+      });
+    }).catch(function (err) { st.status = 'error'; throw err; });
+  }
+
+  function showTranslatedImage(img, st) {
+    st.applying = true;
+    var pic = img.parentElement && img.parentElement.tagName === 'PICTURE' ? img.parentElement : null;
+    if (pic) {
+      Array.prototype.forEach.call(pic.querySelectorAll('source'), function (s) {
+        if (s.hasAttribute('srcset')) { s.setAttribute('data-tbt-srcset', s.getAttribute('srcset')); s.removeAttribute('srcset'); }
+      });
+    }
+    if (img.hasAttribute('srcset')) img.removeAttribute('srcset');
+    img.src = st.blob;
+    st.applying = false;
+  }
+
+  function showOriginalImage(img, st) {
+    st.applying = true;
+    var pic = img.parentElement && img.parentElement.tagName === 'PICTURE' ? img.parentElement : null;
+    if (pic) {
+      Array.prototype.forEach.call(pic.querySelectorAll('source[data-tbt-srcset]'), function (s) {
+        s.setAttribute('srcset', s.getAttribute('data-tbt-srcset')); s.removeAttribute('data-tbt-srcset');
+      });
+    }
+    if (st.srcset) img.setAttribute('srcset', st.srcset);
+    if (st.src != null) img.setAttribute('src', st.src); else img.src = st.url;
+    st.applying = false;
+  }
+
+  function onImageSrcChange(img) {
+    var st = imgState.get(img);
+    if (!st) { if (S.imageMode !== 'off') watchImage(img); return; }
+    if (st.applying) return;
+    var cur = img.getAttribute('src') || '';
+    if (st.blob && cur === st.blob) return;
+    if (st.blob && (cur === st.src || img.src === st.url)) {
+      // The page re-rendered the same image: put the translation back.
+      if (!useOriginal()) showTranslatedImage(img, st);
+      return;
+    }
+    // A different image now: forget the old result and re-evaluate.
+    if (st.blob) { URL.revokeObjectURL(st.blob); }
+    imgState.set(img, { status: 'seen' });
+    trackedImgs.delete(img);
+    if (S.imageMode === 'auto' && !useOriginal() && img.getBoundingClientRect().bottom > 0 && (isBig(img) || S.autoThumbs)) {
+      setTimeout(function () { queueImage(img, false); }, 300);
+    }
+  }
+
+  function applyImageMode() {
+    var orig = useOriginal();
+    trackedImgs.forEach(function (img) {
+      var st = imgState.get(img);
+      if (!img.isConnected || !st || !st.blob) { trackedImgs.delete(img); return; }
+      if (orig) showOriginalImage(img, st); else showTranslatedImage(img, st);
+    });
+  }
+
+  // ---------- painting ----------
+  function colorDist(a, b) {
+    var dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+  }
+  function median(arr) { arr.sort(function (x, y) { return x - y; }); return arr[arr.length >> 1] || 0; }
+  function lum(c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+
+  function sampleColors(ctx, box, W, H) {
+    var pad = 3;
+    var x = Math.max(0, Math.floor(box.x - pad)), y = Math.max(0, Math.floor(box.y - pad));
+    var w = Math.min(W - x, Math.ceil(box.w + pad * 2)), h = Math.min(H - y, Math.ceil(box.h + pad * 2));
+    if (w < 2 || h < 2) return { bg: [255, 255, 255], fg: [0, 0, 0] };
+    var d = ctx.getImageData(x, y, w, h).data;
+    var rs = [], gs = [], bs = [];
+    function push(px, py) { var i = (py * w + px) * 4; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]); }
+    var step = Math.max(1, Math.floor((w + h) / 120));
+    for (var i = 0; i < w; i += step) { push(i, 0); push(i, h - 1); }
+    for (var j = 0; j < h; j += step) { push(0, j); push(w - 1, j); }
+    var bg = [median(rs), median(gs), median(bs)];
+    // Text colour: average of the pixels furthest from the background.
+    var far = [], maxD = 0, total = w * h, s2 = Math.max(1, Math.floor(Math.sqrt(total / 4000)));
+    for (var yy = 0; yy < h; yy += s2) for (var xx = 0; xx < w; xx += s2) {
+      var k = (yy * w + xx) * 4, c = [d[k], d[k + 1], d[k + 2]], dist = colorDist(c, bg);
+      if (dist > maxD) maxD = dist;
+      far.push([dist, c]);
+    }
+    var fg = lum(bg) > 140 ? [0, 0, 0] : [255, 255, 255];
+    if (maxD > 60) {
+      var acc = [0, 0, 0], n = 0;
+      far.forEach(function (p) { if (p[0] >= maxD * 0.65) { acc[0] += p[1][0]; acc[1] += p[1][1]; acc[2] += p[1][2]; n++; } });
+      if (n) fg = [acc[0] / n, acc[1] / n, acc[2] / n].map(Math.round);
+      if (colorDist(fg, bg) < 90) fg = lum(bg) > 140 ? [0, 0, 0] : [255, 255, 255];
+    }
+    return { bg: bg, fg: fg };
+  }
+
+  function wrapText(ctx, text, maxW) {
+    var words = text.split(/(\s+)/), lines = [], cur = '';
+    function pushChars(word) {
+      for (var i = 0; i < word.length; i++) {
+        var t = cur + word[i];
+        if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = word[i]; } else cur = t;
+      }
+    }
+    words.forEach(function (w) {
+      if (!w) return;
+      var t = cur + w;
+      if (ctx.measureText(t).width <= maxW) { cur = t; return; }
+      if (/^\s+$/.test(w)) { if (cur) lines.push(cur); cur = ''; return; }
+      if (cur.trim()) { lines.push(cur.trim()); cur = ''; }
+      if (ctx.measureText(w).width > maxW) pushChars(w); else cur = w;
+    });
+    if (cur.trim()) lines.push(cur.trim());
+    return lines;
+  }
+
+  var FONT = '"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",-apple-system,sans-serif';
+
+  function paintBlock(ctx, block, W, H) {
+    var box = block.box;
+    var col = sampleColors(ctx, box, W, H);
+    ctx.fillStyle = 'rgb(' + col.bg.join(',') + ')';
+    var rects = block.lines && block.lines.length ? block.lines.map(function (l) { return l.box; }) : [box];
+    rects.forEach(function (r) { ctx.fillRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4); });
+
+    var lineH = rects.reduce(function (s, r) { return s + r.h; }, 0) / rects.length;
+    var maxW = Math.max(box.w, lineH * 2), maxH = box.h;
+    var size = Math.max(9, Math.min(lineH * 0.95, maxH)), lines;
+    for (; size >= 9; size -= Math.max(1, size * 0.06)) {
+      ctx.font = (size > 16 ? '600 ' : '') + Math.round(size) + 'px ' + FONT;
+      lines = wrapText(ctx, block.ko, maxW);
+      if (lines.length * size * 1.18 <= maxH * 1.05) break;
+    }
+    if (!lines) return;
+    var totalH = lines.length * size * 1.18;
+    var cx = Math.min(Math.max(box.x + box.w / 2, maxW / 2), W - maxW / 2);
+    // Let overflowing text grow downward a little, with its own background.
+    if (totalH > maxH) {
+      ctx.fillStyle = 'rgb(' + col.bg.join(',') + ')';
+      ctx.fillRect(cx - maxW / 2 - 2, box.y - 2, maxW + 4, Math.min(totalH, H - box.y) + 4);
+    }
+    var y0 = box.y + Math.max(0, (maxH - totalH) / 2);
+    ctx.fillStyle = 'rgb(' + col.fg.join(',') + ')';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    lines.forEach(function (ln, i) { ctx.fillText(ln, cx, y0 + i * size * 1.18 + size * 0.06); });
+  }
+
+  // ======================================================================
+  // Korean -> Chinese: search queries and text fields
+  // ======================================================================
+  function checkSearchUrl() {
+    if (!S.enabled || !S.searchAuto) return;
+    var found = TBT.findKoreanQuery(location.href);
+    if (!found) return;
+    translateRemote([found.value], 'ko', 'zh-CN').then(function (r) {
+      var zh = r && r[0];
+      if (!zh || TBT.hasHangul(zh)) return;
+      var next = TBT.replaceQuery(location.href, found, zh);
+      if (next !== location.href) {
+        toast('검색어 번역: ' + found.value + ' → ' + zh);
+        location.replace(next);
+      }
+    }).catch(function (e) { toast('검색어 번역 실패: ' + e.message); });
+  }
+
+  function isTextField(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.isContentEditable) return true;
+    if (el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && /^(text|search|)$/i.test(el.getAttribute('type') || '');
+  }
+
+  function isSearchField(el) {
+    if (!el || el.tagName !== 'INPUT') return false;
+    var sig = [el.type, el.name, el.id, el.className, el.getAttribute('enterkeyhint'), el.getAttribute('inputmode'),
+      el.getAttribute('role'), el.getAttribute('aria-label'), el.getAttribute('placeholder')].join(' ');
+    if (/search|keyword|query|搜索|검색|searchbox/i.test(sig) || el.name === 'q') return true;
+    var f = el.form;
+    return !!(f && /search/i.test(f.getAttribute('action') || ''));
+  }
+
+  function fieldValue(el) { return el.isContentEditable ? el.innerText : el.value; }
+
+  function setFieldValue(el, v) {
+    if (el.isContentEditable) {
+      el.focus();
+      try { document.execCommand('selectAll', false, null); } catch (e) { /* ignore */ }
+      var ok = false;
+      try { ok = document.execCommand('insertText', false, v); } catch (e) { ok = false; }
+      if (!ok) el.textContent = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) desc.set.call(el, v); else el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  var resubmitting = false;
+
+  function pressEnter(el) {
+    resubmitting = true;
+    try {
+      if (el.form && el.tagName === 'INPUT') {
+        if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit();
+      } else {
+        ['keydown', 'keypress', 'keyup'].forEach(function (type) {
+          var ev = new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true });
+          try { Object.defineProperty(ev, 'keyCode', { get: function () { return 13; } }); Object.defineProperty(ev, 'which', { get: function () { return 13; } }); } catch (e) { /* read-only */ }
+          el.dispatchEvent(ev);
+        });
+      }
+    } finally { resubmitting = false; }
+  }
+
+  function translateFieldThenSubmit(el) {
+    var v = fieldValue(el);
+    toast('검색어를 중국어로 번역 중…', 2000);
+    return translateRemote([v], 'ko', 'zh-CN').then(function (r) {
+      var zh = r && r[0];
+      if (zh) setFieldValue(el, zh);
+      hideBar();
+      pressEnter(el);
+    }).catch(function (e) {
+      toast('검색어 번역 실패: ' + e.message);
+      pressEnter(el);
+    });
+  }
+
+  function onKeyDown(e) {
+    if (resubmitting || !S.enabled || !S.searchAuto) return;
+    if (e.key !== 'Enter' && e.keyCode !== 13) return;
+    var el = e.target;
+    if (!isSearchField(el) || !TBT.hasHangul(fieldValue(el))) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    // Let the Korean IME commit the last syllable before reading the value.
+    setTimeout(function () { translateFieldThenSubmit(el); }, 30);
+  }
+
+  function onSubmit(e) {
+    if (resubmitting || !S.enabled || !S.searchAuto) return;
+    var form = e.target;
+    var fields = form.querySelectorAll ? form.querySelectorAll('input') : [];
+    for (var i = 0; i < fields.length; i++) {
+      if (isSearchField(fields[i]) && TBT.hasHangul(fields[i].value)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        translateFieldThenSubmit(fields[i]);
+        return;
+      }
+    }
+  }
+
+  // ---------- helper bar ----------
+  var barField = null, barZh = '', barTimer = null, barSeq = 0;
+
+  function positionBar() {
+    if (!ui || !ui.bar.classList.contains('show')) return;
+    var vv = window.visualViewport;
+    var bottom = vv ? (vv.offsetTop + vv.height) : window.innerHeight;
+    var top = vv ? vv.offsetTop : 0;
+    var barH = ui.bar.offsetHeight || 60;
+    var rect = barField && barField.getBoundingClientRect();
+    // Prefer just above the keyboard; if that covers the field, go above the field.
+    var y = bottom - barH - 8;
+    if (rect && rect.bottom > y && rect.top - barH - 8 > top) y = rect.top - barH - 8;
+    ui.bar.style.top = Math.max(top + 4, y) + 'px';
+  }
+
+  function hideBar() { if (ui) ui.bar.classList.remove('show'); barZh = ''; }
+
+  function showBar(el, zh, back) {
+    buildUi();
+    var bar = ui.bar;
+    bar.querySelector('.zh').textContent = '中 ' + zh;
+    bar.querySelector('.back').textContent = back ? '되번역: ' + back : '';
+    bar.querySelector('.apply').textContent = isSearchField(el) ? '검색' : '바꾸기';
+    bar.classList.add('show');
+    positionBar();
+  }
+
+  function onFieldInput(e) {
+    var el = e.target;
+    if (!S.enabled || !S.inputHelper || !isTextField(el)) return;
+    barField = el;
+    clearTimeout(barTimer);
+    var v = fieldValue(el);
+    if (!TBT.hasHangul(v) || v.length > 2000) { hideBar(); return; }
+    var seq = ++barSeq;
+    barTimer = setTimeout(function () {
+      translateRemote([v], 'ko', 'zh-CN').then(function (r) {
+        if (seq !== barSeq || !r[0]) return;
+        barZh = r[0];
+        showBar(el, barZh, '');
+        // Back-translation lets the user check the meaning before sending.
+        return translate([barZh], 'zh-CN', 'ko').then(function (b) {
+          if (seq === barSeq && b[0]) showBar(el, barZh, b[0]);
+        });
+      }).catch(function (err) { if (seq === barSeq) toast('입력 번역 실패: ' + err.message); });
+    }, 650);
+  }
+
+  function setupBar() {
+    buildUi();
+    var bar = ui.bar;
+    // Keep focus (and the iOS keyboard) on the field while tapping the bar.
+    ['mousedown', 'touchstart', 'pointerdown'].forEach(function (t) {
+      bar.addEventListener(t, function (e) { if (e.target.tagName === 'BUTTON') e.preventDefault(); }, { passive: false });
+    });
+    bar.querySelector('.apply').addEventListener('click', function () {
+      var el = barField;
+      if (!el || !barZh) return;
+      if (isSearchField(el)) { setFieldValue(el, barZh); hideBar(); pressEnter(el); }
+      else { setFieldValue(el, barZh); hideBar(); }
+    });
+    bar.querySelector('.close').addEventListener('click', function () { barSeq++; hideBar(); });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', positionBar);
+      window.visualViewport.addEventListener('scroll', positionBar);
+    }
+    document.addEventListener('focusout', function () {
+      setTimeout(function () {
+        var a = document.activeElement;
+        if (!isTextField(a)) hideBar();
+      }, 250);
+    }, true);
+  }
+
+  // ======================================================================
+  // Settings & lifecycle
+  // ======================================================================
+  function applySettings() {
+    if (ui) {
+      ui.fab.style.display = (IS_TOP && S.fab) ? '' : 'none';
+      ui.fab.classList.toggle('off', !S.enabled);
+    }
+    applyTextMode();
+    applyImageMode();
+    if (titleTr && titleOrig) document.title = useOriginal() ? titleOrig : titleTr;
+    if (S.enabled) { rescanAll(false); if (S.imageMode === 'auto' && !useOriginal()) setTimeout(function () { translateVisibleImages(false); }, 400); }
+    else hideBar();
+  }
+
+  function listenSettings() {
+    var a = TBT.ext();
+    if (!a || !a.storage || !a.storage.onChanged) return;
+    a.storage.onChanged.addListener(function (changes, area) {
+      if (area && area !== 'local') return;
+      if (!changes.settings) return;
+      var nv = changes.settings.newValue || {};
+      for (var k in TBT.DEFAULTS) S[k] = Object.prototype.hasOwnProperty.call(nv, k) ? nv[k] : TBT.DEFAULTS[k];
+      applySettings();
+    });
+  }
+
+  function startDom() {
+    if (started || !document.body) return;
+    started = true;
+    buildUi();
+    setupBar();
+    setBusy(0);
+    startObserver();
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('submit', onSubmit, true);
+    document.addEventListener('input', onFieldInput, true);
+    if (S.enabled) {
+      rescanAll(false);
+      if (S.imageMode === 'auto') setTimeout(function () { translateVisibleImages(false); }, 800);
+    }
+    // Single-page navigation: re-check the query and the title periodically.
+    var lastHref = location.href, lastTitle = document.title;
+    setInterval(function () {
+      if (location.href !== lastHref) { lastHref = location.href; if (IS_TOP) checkSearchUrl(); }
+      if (document.title !== lastTitle) { lastTitle = document.title; if (S.enabled && TBT.hasHan(lastTitle)) translateTitle(); }
+    }, 1000);
+  }
+
+  TBT.loadSettings().then(function (s) {
+    S = s;
+    listenSettings();
+    if (IS_TOP) checkSearchUrl();
+    if (document.body) startDom();
+    else document.addEventListener('DOMContentLoaded', startDom, { once: true });
+  });
+
+  // Exposed for automated tests only.
+  window.__tbtDebug = {
+    state: function () { return { translatedCount: translatedCount, imagesDone: imagesDone, pending: pendingText.size, S: S }; },
+    paintBlock: paintBlock, wrapText: wrapText, sampleColors: sampleColors, isSearchField: isSearchField
+  };
+})();

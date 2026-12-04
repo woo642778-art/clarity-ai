@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>타오바오 한국어 번역기</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <h1>타오바오 한국어 번역기</h1>
+  <label class="switch"><input type="checkbox" id="enabled"><span></span></label>
+</header>
+
+<section>
+  <h2>페이지</h2>
+  <label class="row"><span>원문(중국어) 보기</span><input type="checkbox" id="showOriginal"></label>
+  <label class="row"><span>한국어 검색어 → 중국어 자동 변환</span><input type="checkbox" id="searchAuto"></label>
+  <label class="row"><span>입력창 한→중 번역 도우미 (채팅)</span><input type="checkbox" id="inputHelper"></label>
+  <label class="row"><span>화면 번역 버튼 표시</span><input type="checkbox" id="fab"></label>
+  <label class="col"><span>텍스트 번역 엔진</span>
+    <select id="engine">
+      <option value="google-free">Google 번역 (무료, 키 불필요)</option>
+      <option value="google-cloud">Google Cloud Translation (API 키)</option>
+    </select>
+  </label>
+</section>
+
+<section>
+  <h2>이미지 번역</h2>
+  <label class="col"><span>모드</span>
+    <select id="imageMode">
+      <option value="auto">자동 (큰 상품·상세 이미지)</option>
+      <option value="manual">수동 (화면 버튼으로 실행)</option>
+      <option value="off">끄기</option>
+    </select>
+  </label>
+  <label class="row"><span>썸네일(작은 이미지)도 자동 번역</span><input type="checkbox" id="autoThumbs"></label>
+  <label class="col"><span>OCR 엔진</span>
+    <select id="ocrEngine">
+      <option value="google-vision">Google Cloud Vision (정확도 높음)</option>
+      <option value="ocrspace">OCR.space (무료 키)</option>
+    </select>
+  </label>
+  <label class="col" id="cloudKeyRow"><span>Google Cloud API 키</span>
+    <input type="password" id="cloudKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
+  </label>
+  <label class="col" id="ocrSpaceKeyRow"><span>OCR.space API 키</span>
+    <input type="password" id="ocrSpaceKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="K8...">
+  </label>
+  <p class="hint" id="keyHint"></p>
+</section>
+
+<section>
+  <h2>캐시</h2>
+  <p class="hint" id="stats">-</p>
+  <button id="clear">번역 캐시 비우기</button>
+</section>
+
+<footer><span id="status"></span><span id="ver"></span></footer>
+<script src="../src/core.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
