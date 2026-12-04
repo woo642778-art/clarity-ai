@@ -16,7 +16,6 @@
   <h2>페이지</h2>
   <label class="row"><span>원문(중국어) 보기</span><input type="checkbox" id="showOriginal"></label>
   <label class="row"><span>한국어 검색어 → 중국어 자동 변환</span><input type="checkbox" id="searchAuto"></label>
-  <label class="row"><span>입력창 한→중 번역 도우미 (채팅)</span><input type="checkbox" id="inputHelper"></label>
   <label class="row"><span>화면 번역 버튼 표시</span><input type="checkbox" id="fab"></label>
   <label class="col"><span>텍스트 번역 엔진</span>
     <select id="engine">
@@ -25,6 +24,19 @@
       <option value="microsoft">Microsoft 번역</option>
     </select>
   </label>
+</section>
+
+<section>
+  <h2>판매자 채팅</h2>
+  <label class="row"><span>보낼 때 자동 번역 (한국어·영어로 써도 판매자 언어로 전송)</span><input type="checkbox" id="chatAuto"></label>
+  <label class="col"><span>판매자에게 보낼 언어</span>
+    <select id="chatTarget">
+      <option value="zh-CN">중국어 (간체)</option>
+      <option value="en">영어</option>
+    </select>
+  </label>
+  <label class="row"><span>입력 중 번역 미리보기와 되번역 표시</span><input type="checkbox" id="inputHelper"></label>
+  <p class="hint">전송 버튼(发送)이나 엔터를 누르는 순간 입력창의 한국어·영어를 번역문으로 바꿔 보냅니다. 판매자 언어와 같은 영어 메시지는 그대로 보냅니다. 번역에 실패하면 보내지 않고 알려 줍니다.</p>
 </section>
 
 <section>

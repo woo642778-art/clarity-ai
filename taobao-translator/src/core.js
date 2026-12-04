@@ -6,7 +6,7 @@
 var TBT = (function () {
   'use strict';
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
 
   var DEFAULTS = {
     enabled: true,            // master switch
@@ -15,7 +15,9 @@ var TBT = (function () {
     imageMode: 'auto',        // 'off' | 'manual' | 'auto'
     autoThumbs: true,         // auto-translate small images (thumbnails) too
     searchAuto: true,         // translate Korean search queries to Chinese
-    inputHelper: true,        // Korean->Chinese bar for text fields (chat)
+    inputHelper: true,        // preview bar with the translation while typing in a text field
+    chatAuto: true,           // translate Korean/English chat messages when they are sent
+    chatTarget: 'zh-CN',      // language sent to the seller: 'zh-CN' | 'en'
     fab: true                 // floating control button
   };
 
@@ -25,6 +27,23 @@ var TBT = (function () {
 
   function hasHan(s) { return !!s && HAN_RE.test(s); }
   function hasHangul(s) { return !!s && HANGUL_RE.test(s); }
+
+  /** Language of a message the user typed: 'ko', 'en', or null (Chinese, numbers, emoji only). */
+  function sourceLang(s) {
+    if (!s) return null;
+    if (hasHangul(s)) return 'ko';
+    if (hasHan(s)) return null;
+    var letters = s.match(/[A-Za-z]/g);
+    return letters && letters.length >= 3 && /[A-Za-z]{2,}/.test(s) ? 'en' : null;
+  }
+
+  /** What to do with an outgoing message: { sl, tl } to translate, or null to send as typed. */
+  function chatPlan(s, target) {
+    var src = sourceLang(s), tl = target === 'en' ? 'en' : 'zh-CN';
+    if (!src || (src === 'en' && tl === 'en')) return null;
+    // 'auto' copes with mixed input such as a pasted Chinese product name in a Korean question.
+    return { src: src, sl: 'auto', tl: tl };
+  }
 
   // ---------- Taobao glossary (exact UI strings, zh -> ko) ----------
   // Machine translation renders many shop terms literally ("baby", "kiss");
@@ -453,7 +472,7 @@ var TBT = (function () {
 
   return {
     VERSION: VERSION, DEFAULTS: DEFAULTS, GLOSSARY: GLOSSARY,
-    hasHan: hasHan, hasHangul: hasHangul, glossary: glossary, chunk: chunk,
+    hasHan: hasHan, hasHangul: hasHangul, sourceLang: sourceLang, chatPlan: chatPlan, glossary: glossary, chunk: chunk,
     decodeEntities: decodeEntities, parseBatch: parseBatch, parseSingle: parseSingle,
     translateTexts: translateTexts, microsoftBatch: microsoftBatch, mergeLines: mergeLines, buildBlocks: buildBlocks,
     findKoreanQuery: findKoreanQuery, replaceQuery: replaceQuery,

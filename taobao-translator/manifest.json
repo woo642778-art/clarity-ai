@@ -2,8 +2,8 @@
   "manifest_version": 2,
   "name": "타오바오 한국어 번역기",
   "short_name": "타오바오 번역",
-  "version": "1.2.0",
-  "description": "Taobao/Tmall 페이지·이미지·판매자 채팅을 한국어로 자동 번역합니다. 이미지 글자는 기기 안에서 인식하며 API 키가 필요 없습니다.",
+  "version": "1.3.0",
+  "description": "Taobao/Tmall 페이지·이미지·판매자 채팅을 한국어로 자동 번역하고, 한국어·영어로 쓴 메시지는 판매자 언어로 바꿔 보냅니다. API 키가 필요 없습니다.",
   "icons": {
     "32": "icons/32.png",
     "48": "icons/48.png",

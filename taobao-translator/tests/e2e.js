@@ -28,7 +28,7 @@ const ZH_KO = {
   '买就送运费险': '구매 시 반품배송비 보험 증정', '新品上市': '신상출시'
 };
 const requested = new Set();
-const KO_ZH = { '원피스': '连衣裙', '안녕하세요 재고 있나요': '你好 有货吗' };
+const KO_ZH = { '원피스': '连衣裙', '안녕하세요 재고 있나요': '你好 有货吗', '사이즈 L 있나요?': '有L码吗？', '언제 발송되나요?': '什么时候发货？' };
 const ZH_BACK = { '你好 有货吗': '안녕하세요, 재고 있나요?' };
 const stats = { translateCalls: 0, imageCalls: 0 };
 
@@ -48,6 +48,26 @@ const ITEM_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>女�
 <div id="dyn"></div>
 <script>setTimeout(function(){ document.getElementById('dyn').innerHTML = '<p id="d1">七天无理由退换</p>'; }, 600);</script>
 </body></html>`;
+
+const CHAT_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>旺旺 - 淘宝</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;font-family:sans-serif">
+<div id="log"><p>亲，在的</p></div>
+<div class="composer" style="display:flex"><textarea id="cm" placeholder="请输入消息"></textarea><div class="btn" id="send" style="padding:8px">发送</div></div>
+<div class="line" style="display:flex"><input id="cm2" type="text" placeholder="说点什么"><span id="send2" style="padding:8px">发送</span></div>
+<div class="state"><textarea id="cm3"></textarea><button id="send3" class="chat-send" aria-label="send"></button></div>
+<div class="addr"><input id="addr" type="text" placeholder="收货地址"><button id="save">保存</button></div>
+<script>
+window.sent = [];
+function push(t) { window.sent.push(t); var p = document.createElement('p'); p.className = 'mine'; p.textContent = t; document.getElementById('log').appendChild(p); }
+document.getElementById('send').addEventListener('click', function () { var t = document.getElementById('cm'); if (t.value) { push(t.value); t.value = ''; } });
+document.getElementById('cm2').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.value) { push(e.target.value); e.target.value = ''; } });
+document.getElementById('send2').addEventListener('click', function () { var t = document.getElementById('cm2'); if (t.value) { push(t.value); t.value = ''; } });
+// Framework-style box: the send handler reads component state kept from input events, not the DOM.
+var state3 = '';
+document.getElementById('cm3').addEventListener('input', function (e) { state3 = e.target.value; });
+document.getElementById('send3').addEventListener('click', function () { if (state3) { push(state3); state3 = ''; document.getElementById('cm3').value = ''; } });
+document.getElementById('save').addEventListener('click', function () { window.saved = document.getElementById('addr').value; });
+</script></body></html>`;
 
 const SEARCH_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>搜索</title></head><body><div id="r">搜索结果</div></body></html>`;
 
@@ -102,6 +122,9 @@ async function main() {
 
   await context.route('https://item.taobao.com/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: ITEM_HTML }));
   await context.route('https://s.taobao.com/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: SEARCH_HTML }));
+  await context.route('https://h5.m.taobao.com/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: CHAT_HTML }));
+  // Microsoft fallback unavailable in this test: failures must surface, not hang.
+  await context.route('https://edge.microsoft.com/**', (r) => r.fulfill({ status: 503, body: 'unavailable', headers: CORS }));
   await context.route('https://img.alicdn.com/**', (r) => {
     stats.imageCalls++;
     r.fulfill({ contentType: 'image/png', body: r.request().url().includes('detail') ? DETAIL : POSTER, headers: CORS });
@@ -111,9 +134,11 @@ async function main() {
     const u = new URL(r.request().url());
     const tl = u.searchParams.get('tl');
     const qs = new URLSearchParams(r.request().postData() || '').getAll('q');
+    if (qs.some((q) => q.includes('실패'))) return r.fulfill({ status: 429, body: 'Too Many Requests', headers: CORS });
     const out = qs.map((q) => {
       requested.add(q);
       if (tl === 'ko') return [ZH_BACK[q] || ZH_KO[q] || '[KO]' + q, 'zh-CN'];
+      if (tl === 'en') return '[EN]' + q;
       return KO_ZH[q] || '[ZH]' + q;
     });
     r.fulfill({ contentType: 'application/json', body: JSON.stringify(out), headers: CORS });
@@ -227,6 +252,93 @@ async function main() {
     await page.goto('https://s.taobao.com/search?q=' + encodeURIComponent('원피스') + '&tab=mall');
     await page.waitForURL((u) => u.searchParams.get('q') === '连衣裙', { timeout: 6000 });
     assert.equal(new URL(page.url()).searchParams.get('tab'), 'mall');
+  });
+
+  // ---------------- seller chat: send in the seller's language ----------------
+  const sent = () => page.evaluate(() => window.sent.slice());
+  const setSettings = (patch) => page.evaluate((p) => new Promise((res) => chrome.storage.local.get(['settings'], (o) =>
+    chrome.storage.local.set({ settings: Object.assign({}, o.settings, p) }, res))), patch);
+
+  await check('chat: Korean typed, send tapped after a pause -> Chinese sent once', async () => {
+    await page.goto('https://h5.m.taobao.com/ww/chat.htm');
+    await page.waitForFunction(() => document.querySelector('#log p').textContent !== '亲，在的', null, { timeout: 5000 });
+    await page.click('#cm');
+    await page.keyboard.type('사이즈 L 있나요?');
+    await page.waitForTimeout(1200);                         // translated ahead while typing
+    await page.tap('#send');
+    await page.waitForFunction(() => window.sent.length === 1, null, { timeout: 4000 });
+    await page.waitForTimeout(500);
+    assert.deepEqual(await sent(), ['有L码吗？']);
+    assert.equal(await page.$eval('#cm', (e) => e.value), '');
+  });
+
+  await check('chat: send tapped immediately -> held, translated, sent once', async () => {
+    await page.fill('#cm', '언제 발송되나요?');
+    await page.tap('#send');
+    await page.waitForFunction(() => window.sent.length === 2, null, { timeout: 5000 });
+    await page.waitForTimeout(800);
+    assert.deepEqual((await sent()).slice(1), ['什么时候发货？']);
+  });
+
+  await check('chat: English typed -> Chinese sent', async () => {
+    await page.fill('#cm', 'Do you ship to Korea?');
+    await page.click('#send');
+    await page.waitForFunction(() => window.sent.length === 3, null, { timeout: 5000 });
+    assert.equal((await sent())[2], '[ZH]Do you ship to Korea?');
+  });
+
+  await check('chat: Enter in a single-line message box sends Chinese', async () => {
+    await page.click('#cm2');
+    await page.keyboard.type('배송비 얼마예요');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.sent.length === 4, null, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    assert.deepEqual((await sent()).slice(3), ['[ZH]배송비 얼마예요']);
+  });
+
+  await check('chat: seller language English -> Korean becomes English, English unchanged', async () => {
+    await setSettings({ chatTarget: 'en' });
+    await page.waitForTimeout(200);
+    await page.fill('#cm', '감사합니다');
+    await page.click('#send');
+    await page.waitForFunction(() => window.sent.length === 5, null, { timeout: 5000 });
+    await page.fill('#cm', 'Thank you so much');
+    await page.click('#send');
+    await page.waitForFunction(() => window.sent.length === 6, null, { timeout: 5000 });
+    assert.deepEqual((await sent()).slice(4), ['[EN]감사합니다', 'Thank you so much']);
+    await setSettings({ chatTarget: 'zh-CN' });
+  });
+
+  await check('chat: icon-only send button, state-driven box -> Chinese sent', async () => {
+    await page.click('#cm3');
+    await page.keyboard.type('안녕하세요 재고 있나요');
+    await page.waitForTimeout(1000);
+    await page.tap('#send3');
+    await page.waitForFunction(() => window.sent.length === 7, null, { timeout: 5000 });
+    assert.equal((await sent())[6], '你好 有货吗');
+  });
+
+  await check('chat: address field is never rewritten', async () => {
+    await page.click('#addr');
+    await page.keyboard.type('서울시 강남구');
+    await page.waitForTimeout(900);
+    await page.click('#save');
+    assert.equal(await page.evaluate(() => window.saved), '서울시 강남구');
+  });
+
+  await check('chat: translation failure blocks the send, second tap sends as typed', async () => {
+    await page.fill('#cm', '실패 테스트');
+    await page.tap('#send');
+    await page.waitForTimeout(2500);
+    assert.equal((await sent()).length, 7, 'nothing sent while translation failed');
+    assert.equal(await page.$eval('#cm', (e) => e.value), '실패 테스트');
+    const toastText = await page.evaluate(() => document.querySelector('div[data-tbt-ui]').shadowRoot.querySelector('.toast').textContent);
+    assert.match(toastText, /보내지 않았습니다/);
+    assert.equal(await page.getAttribute('#cm', 'placeholder'), '[KO]请输入消息');
+    await page.tap('#send');
+    await page.waitForFunction(() => window.sent.length === 8, null, { timeout: 3000 });
+    assert.equal((await sent())[7], '실패 테스트');
+    await page.screenshot({ path: path.join(SHOT, 'e2e-chat-send.png') });
   });
 
   await check('countdown-style churn is throttled', async () => {

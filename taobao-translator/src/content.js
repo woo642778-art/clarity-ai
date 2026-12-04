@@ -151,6 +151,11 @@
     if (S.enabled) item(S.showOriginal ? '번역 보기' : '원문(중국어) 보기', function () { updateSetting({ showOriginal: !S.showOriginal }); });
     if (S.enabled && S.imageMode !== 'off') item('화면의 이미지 번역', function () { translateVisibleImages(true); });
     item('페이지 다시 번역', function () { memo.clear(); rescanAll(true); });
+    if (S.enabled) item('판매자에게 보낼 언어: ' + langName(S.chatTarget) + (S.chatAuto ? '' : ' (자동 번역 꺼짐)') + ' → ' +
+      langName(S.chatTarget === 'en' ? 'zh-CN' : 'en') + '로', function () {
+      updateSetting({ chatTarget: S.chatTarget === 'en' ? 'zh-CN' : 'en', chatAuto: true });
+      toast('이제 판매자에게 ' + langName(S.chatTarget) + '로 보냅니다');
+    });
     item('진단 정보', showDiagnostics);
     var meta = document.createElement('div'); meta.className = 'meta';
     meta.textContent = '텍스트 ' + translatedCount + '개 · 이미지 ' + imagesDone + '개 번역됨 (이미지는 기기 안에서 인식)';
@@ -243,7 +248,8 @@
   }
 
   function considerAttrs(el) {
-    if (!el || el.nodeType !== 1 || skipElement(el)) return;
+    // A text box's own placeholder/title is translated; what the user typed never is.
+    if (!el || el.nodeType !== 1 || skipElement(el.tagName === 'TEXTAREA' ? el.parentElement : el)) return;
     for (var i = 0; i < ATTRS.length; i++) {
       var a = ATTRS[i], v = el.getAttribute(a);
       if (!v || !TBT.hasHan(v)) continue;
@@ -1075,6 +1081,7 @@
   }
 
   function onKeyDown(e) {
+    if (S.enabled && S.chatAuto && onChatKeyDown(e)) return;
     if (resubmitting || !S.enabled || !S.searchAuto) return;
     if (e.key !== 'Enter' && e.keyCode !== 13) return;
     var el = e.target;
@@ -1085,6 +1092,7 @@
   }
 
   function onSubmit(e) {
+    if (onChatSubmit(e)) return;
     if (resubmitting || !S.enabled || !S.searchAuto) return;
     var form = e.target;
     var fields = form.querySelectorAll ? form.querySelectorAll('input') : [];
@@ -1098,7 +1106,7 @@
   }
 
   // ---------- helper bar ----------
-  var barField = null, barZh = '', barTimer = null, barSeq = 0;
+  var barField = null, barZh = '', barTl = 'zh-CN', barTimer = null, barSeq = 0;
 
   function positionBar() {
     if (!ui || !ui.bar.classList.contains('show')) return;
@@ -1118,32 +1126,261 @@
   function showBar(el, zh, back) {
     buildUi();
     var bar = ui.bar;
-    bar.querySelector('.zh').textContent = '中 ' + zh;
+    bar.querySelector('.zh').textContent = (barTl === 'en' ? 'EN ' : '中 ') + zh;
     bar.querySelector('.back').textContent = back ? '되번역: ' + back : '';
-    bar.querySelector('.apply').textContent = isSearchField(el) ? '검색' : '바꾸기';
+    bar.querySelector('.apply').textContent = isSearchField(el) ? '검색' : (S.chatAuto && isChatField(el)) ? '지금 바꾸기' : '바꾸기';
     bar.classList.add('show');
     positionBar();
   }
 
+  // Translation plan for what is typed in a field: search boxes always go to
+  // Chinese; other fields go to the chosen seller language (Korean or English input).
+  function fieldPlan(el, v) {
+    if (isChatField(el)) return TBT.chatPlan(v, S.chatTarget);
+    return TBT.hasHangul(v) ? { src: 'ko', sl: 'ko', tl: 'zh-CN' } : null;
+  }
+
   function onFieldInput(e) {
     var el = e.target;
-    if (!S.enabled || !S.inputHelper || !isTextField(el)) return;
+    if (!S.enabled || !isTextField(el)) return;
+    var chat = S.chatAuto && isChatField(el);
+    if (!S.inputHelper && !chat) return;
     barField = el;
     clearTimeout(barTimer);
-    var v = fieldValue(el);
-    if (!TBT.hasHangul(v) || v.length > 2000) { hideBar(); return; }
+    var v = fieldValue(el), plan = v.length <= 2000 ? fieldPlan(el, v) : null;
+    if (!plan) { hideBar(); return; }
     var seq = ++barSeq;
+    // Translate ahead while the user types, so pressing send can swap the text instantly.
     barTimer = setTimeout(function () {
-      translateRemote([v], 'ko', 'zh-CN').then(function (r) {
-        if (seq !== barSeq || !r[0]) return;
-        barZh = r[0];
-        showBar(el, barZh, '');
+      chatTranslate(v, plan).then(function (out) {
+        if (seq !== barSeq || !S.inputHelper) return;
+        barZh = out; barTl = plan.tl;
+        showBar(el, out, '');
         // Back-translation lets the user check the meaning before sending.
-        return translate([barZh], 'zh-CN', 'ko').then(function (b) {
-          if (seq === barSeq && b[0]) showBar(el, barZh, b[0]);
+        return translate([out], plan.tl, 'ko').then(function (b) {
+          if (seq === barSeq && b[0] && barZh === out) showBar(el, out, b[0]);
         });
-      }).catch(function (err) { if (seq === barSeq) toast('입력 번역 실패: ' + err.message); });
-    }, 650);
+      }).catch(function (err) {
+        // For message boxes the send step reports failures; a preview error would only add noise.
+        if (seq === barSeq && !chat) toast('입력 번역 실패: ' + err.message);
+      });
+    }, chat ? 300 : 650);
+  }
+
+  // ======================================================================
+  // Seller chat: messages typed in Korean or English are sent in the
+  // seller's language (Chinese by default, or English).
+  // ======================================================================
+  var chatMemo = new Map();          // "sl>tl|text" -> promise (with .value when settled)
+  var lastChatField = null, composing = false, chatSending = false;
+  var bypass = null;                 // { el, text }: send this once untranslated (after a failure)
+  var held = null;                   // send button tap being held while translating
+
+  function chatKey(text, plan) { return plan.sl + '>' + plan.tl + '|' + text; }
+
+  function chatTranslate(text, plan) {
+    var k = chatKey(text, plan);
+    if (chatMemo.has(k)) return chatMemo.get(k);
+    var p = translateRemote([text], plan.sl, plan.tl).then(function (r) {
+      var out = r && r[0] ? String(r[0]).trim() : '';
+      // An empty answer, or the input handed back unchanged, is a failed translation.
+      if (!out || out === text.trim()) throw new Error('번역 결과가 비어 있음');
+      p.value = out;
+      return out;
+    });
+    p.catch(function () { chatMemo.delete(k); });
+    chatMemo.set(k, p);
+    if (chatMemo.size > 80) chatMemo.delete(chatMemo.keys().next().value);
+    return p;
+  }
+
+  function readyTranslation(text, plan) {
+    var p = chatMemo.get(chatKey(text, plan));
+    return p && p.value != null ? p.value : null;
+  }
+
+  var NOT_CHAT_RE = /name|addr|address|phone|tel\b|mobile|zip|postal|email|mail|password|passwd|card|coupon|captcha|verify|地址|姓名|收货|收件|手机|电话|邮编|邮箱|密码|身份证|验证码|优惠码|이름|주소|전화|휴대폰|우편|이메일|비밀번호|카드|인증/i;
+
+  function origAttr(el, a) {
+    var r = attrRec.get(el);
+    return (r && r[a] && r[a].orig) || el.getAttribute(a) || '';
+  }
+
+  // Message boxes only: not search boxes, and not address/name/phone/password fields.
+  function isChatField(el) {
+    if (!isTextField(el) || isSearchField(el)) return false;
+    if (el.tagName === 'INPUT' && !/^(text|)$/i.test(el.getAttribute('type') || '')) return false;
+    var sig = [el.name, el.id, typeof el.className === 'string' ? el.className : '', el.getAttribute('autocomplete'),
+      origAttr(el, 'placeholder'), el.getAttribute('placeholder'), origAttr(el, 'aria-label')].join(' ');
+    return !NOT_CHAT_RE.test(sig);
+  }
+
+  var SEND_TEXT_RE = /^(发送|發送|发\s*送|send|보내기|전송|보내다|발송|송신)$/i;
+  var SEND_ATTR_RE = /(^|[^a-z])send([^a-z]|$)|sendbtn|send-?button|btn-?send|发送/i;
+
+  function nodeLabel(el) {
+    // The page text may already be translated: also look at the original Chinese.
+    var out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), n, k = 0;
+    while ((n = w.nextNode()) && k++ < 6) {
+      var r = textRec.get(n);
+      out.push(n.nodeValue.trim());
+      if (r) out.push(r.orig.trim());
+    }
+    if (el.tagName === 'INPUT') { out.push(el.value || ''); out.push(origAttr(el, 'value')); }
+    return out.filter(Boolean);
+  }
+
+  function isSendButton(el) {
+    if (!el || el.nodeType !== 1 || el === document.body || el.hasAttribute('data-tbt-ui')) return false;
+    if (isTextField(el)) return false;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height || r.width > 240 || r.height > 120) return false;
+    var text = (el.textContent || '').trim();
+    if (text.length > 12) return false;
+    var labels = nodeLabel(el);
+    for (var i = 0; i < labels.length; i++) if (SEND_TEXT_RE.test(labels[i])) return true;
+    var attrs = [typeof el.className === 'string' ? el.className : (el.getAttribute('class') || ''), el.id,
+      el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('name'), el.getAttribute('data-role')].join(' ');
+    return SEND_ATTR_RE.test(attrs) && !/sender|send-?info|resend|sendcode|send-?sms|verify/i.test(attrs);
+  }
+
+  function sendButtonFrom(target) {
+    var el = target && target.nodeType === 3 ? target.parentElement : target;
+    for (var i = 0; el && i < 5; i++, el = el.parentElement) if (isSendButton(el)) return el;
+    return null;
+  }
+
+  function visible(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+
+  // The message box that belongs to a send button: the nearest one sharing an ancestor.
+  function composerFor(btn) {
+    var anc = btn.parentElement;
+    for (var i = 0; anc && i < 6; i++, anc = anc.parentElement) {
+      if (lastChatField && lastChatField.isConnected && anc.contains(lastChatField)) return lastChatField;
+      var list = anc.querySelectorAll('textarea,input,[contenteditable=""],[contenteditable="true"]');
+      for (var j = 0; j < list.length; j++) if (isChatField(list[j]) && visible(list[j])) return list[j];
+    }
+    return null;
+  }
+
+  function sendButtonNear(el) {
+    var anc = el.parentElement;
+    for (var i = 0; anc && i < 6; i++, anc = anc.parentElement) {
+      var list = anc.querySelectorAll('button,[role=button],a,input[type=submit],input[type=button],[class*=send],[class*=Send],[id*=send],div,span');
+      for (var j = 0; j < list.length && j < 400; j++) if (list[j] !== el && !list[j].contains(el) && isSendButton(list[j])) return list[j];
+    }
+    return null;
+  }
+
+  function outgoing(el) {
+    if (!S.enabled || !S.chatAuto || !el || !isChatField(el)) return null;
+    var text = fieldValue(el);
+    if (!text || !text.trim() || text.length > 2000) return null;
+    if (bypass && bypass.el === el && bypass.text === text) return null;
+    var plan = TBT.chatPlan(text, S.chatTarget);
+    return plan ? { el: el, text: text, plan: plan } : null;
+  }
+
+  function langName(tl) { return tl === 'en' ? '영어' : '중국어'; }
+
+  function noteSent(job, out) {
+    toast(langName(job.plan.tl) + '로 번역해 전송: ' + (out.length > 60 ? out.slice(0, 60) + '…' : out), 4000);
+  }
+
+  // Translation already prepared while typing: swap the text now and let the
+  // page's own handler send it (nothing is blocked).
+  function swapNow(job) {
+    if (composing) return false;
+    var out = readyTranslation(job.text, job.plan);
+    if (out == null) return false;
+    barSeq++; setFieldValue(job.el, out); hideBar(); noteSent(job, out);
+    return true;
+  }
+
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // Translation not ready: hold the send, translate, put the text in, then send.
+  function translateThenSend(job, send) {
+    toast(langName(job.plan.tl) + '로 번역하는 중…', 2500);
+    return wait(composing ? 120 : 0).then(function () {
+      var text = fieldValue(job.el), plan = TBT.chatPlan(text, S.chatTarget);
+      if (!plan) { send(); return; }
+      return chatTranslate(text, plan).then(function (out) {
+        if (fieldValue(job.el) !== text) return; // user kept typing: do not send a stale message
+        barSeq++; setFieldValue(job.el, out); hideBar();
+        send();
+        noteSent({ plan: plan }, out);
+      });
+    }).catch(function (err) {
+      bypass = { el: job.el, text: fieldValue(job.el) };
+      toast('번역 실패(' + ((err && err.message) || err) + '): 보내지 않았습니다. 원문 그대로 보내려면 전송을 한 번 더 누르세요.', 7000);
+    });
+  }
+
+  function pressButton(btn, el) {
+    var before = fieldValue(el);
+    chatSending = true;
+    try { btn.click(); } finally { chatSending = false; }
+    // Most chats clear the box after sending; if not, ask for one more tap instead of guessing.
+    setTimeout(function () {
+      if (el.isConnected && fieldValue(el) === before && before) toast(langName(S.chatTarget) + '로 바꿨습니다. 전송 버튼을 한 번 더 눌러 주세요.', 5000);
+    }, 1200);
+  }
+
+  var SEND_EVENTS = ['pointerdown', 'touchstart', 'mousedown', 'pointerup', 'touchend', 'mouseup', 'click'];
+
+  function onSendGesture(e) {
+    if (chatSending || !S.enabled || !S.chatAuto) return;
+    // Cheap exit for ordinary taps: only look further while a message box holds text.
+    if (!held && !(lastChatField && lastChatField.isConnected && fieldValue(lastChatField))) return;
+    var btn = sendButtonFrom(e.target);
+    if (!btn) return;
+    if (held && held.btn === btn) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    var el = composerFor(btn), job = outgoing(el);
+    if (!job || swapNow(job)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    held = { btn: btn };
+    translateThenSend(job, function () { held = null; pressButton(btn, el); })
+      .then(function () { held = null; });
+  }
+
+  function onChatKeyDown(e) {
+    if (chatSending || resubmitting || e.shiftKey || e.isComposing || e.keyCode === 229) return false;
+    if (e.key !== 'Enter' && e.keyCode !== 13) return false;
+    var el = e.target;
+    // A multi-line box uses Enter for new lines unless the page says Enter sends.
+    if (el.tagName !== 'INPUT' && !/send/i.test(el.getAttribute('enterkeyhint') || '')) return false;
+    var job = outgoing(el);
+    if (!job) return false;
+    var btn = sendButtonNear(el);
+    if (!btn || swapNow(job)) return false; // no send button nearby: not a chat box
+    e.preventDefault(); e.stopImmediatePropagation();
+    translateThenSend(job, function () { pressButton(btn, el); });
+    return true;
+  }
+
+  function onChatSubmit(e) {
+    if (chatSending || resubmitting || !S.enabled || !S.chatAuto) return false;
+    var form = e.target, fields = form.querySelectorAll ? form.querySelectorAll('textarea,input') : [];
+    for (var i = 0; i < fields.length; i++) {
+      var job = outgoing(fields[i]);
+      if (!job || !sendButtonNear(fields[i])) continue;
+      if (swapNow(job)) return false;
+      e.preventDefault(); e.stopImmediatePropagation();
+      translateThenSend(job, function () {
+        resubmitting = true;
+        try { if (form.requestSubmit) form.requestSubmit(); else form.submit(); } finally { resubmitting = false; }
+      });
+      return true;
+    }
+    return false;
+  }
+
+  function setupChat() {
+    SEND_EVENTS.forEach(function (t) { window.addEventListener(t, onSendGesture, { capture: true, passive: false }); });
+    document.addEventListener('compositionstart', function () { composing = true; }, true);
+    document.addEventListener('compositionend', function () { composing = false; }, true);
+    document.addEventListener('focusin', function (e) { if (isChatField(e.target)) lastChatField = e.target; }, true);
   }
 
   function setupBar() {
@@ -1204,6 +1441,7 @@
     started = true;
     buildUi();
     setupBar();
+    setupChat();
     setBusy(0);
     startObserver();
     document.addEventListener('keydown', onKeyDown, true);
@@ -1238,6 +1476,7 @@
   window.__tbtDebug = {
     state: function () { return { translatedCount: translatedCount, imagesDone: imagesDone, pending: pendingText.size, S: S }; },
     paintBlock: paintBlock, wrapText: wrapText, sampleColors: sampleColors, isSearchField: isSearchField,
+    isChatField: isChatField, isSendButton: isSendButton,
     diag: function () { return TBT.sendMessage({ type: 'diag' }, 5000); }
   };
 })();

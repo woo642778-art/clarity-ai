@@ -1,8 +1,8 @@
 (function () {
   'use strict';
   var S = null;
-  var BOOL = ['enabled', 'showOriginal', 'searchAuto', 'inputHelper', 'fab', 'autoThumbs'];
-  var SEL = ['engine', 'imageMode'];
+  var BOOL = ['enabled', 'showOriginal', 'searchAuto', 'inputHelper', 'chatAuto', 'fab', 'autoThumbs'];
+  var SEL = ['engine', 'imageMode', 'chatTarget'];
   function $(id) { return document.getElementById(id); }
 
   function status(msg) {

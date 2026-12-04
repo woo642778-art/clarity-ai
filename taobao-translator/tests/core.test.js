@@ -189,3 +189,16 @@ test('imageKey: CDN size variants of one picture share a key', () => {
   assert.notEqual(a, TBT.imageKey('https://img.alicdn.com/bao/uploaded/i4/2200/O1CN01cd_!!2200.jpg'));
   assert.equal(TBT.imageKey('https://example.com/a.jpg'), 'https://example.com/a.jpg');
 });
+
+test('chatPlan: Korean or English out, Chinese and English-to-English left alone', () => {
+  assert.equal(TBT.sourceLang('사이즈 있나요'), 'ko');
+  assert.equal(TBT.sourceLang('Do you have XL?'), 'en');
+  assert.equal(TBT.sourceLang('有货吗'), null);
+  assert.equal(TBT.sourceLang('123 ok'), null);
+  assert.equal(TBT.sourceLang('连衣裙 있나요'), 'ko');
+  assert.deepEqual(TBT.chatPlan('감사합니다', 'zh-CN'), { src: 'ko', sl: 'auto', tl: 'zh-CN' });
+  assert.deepEqual(TBT.chatPlan('Thanks a lot', 'zh-CN'), { src: 'en', sl: 'auto', tl: 'zh-CN' });
+  assert.deepEqual(TBT.chatPlan('감사합니다', 'en'), { src: 'ko', sl: 'auto', tl: 'en' });
+  assert.equal(TBT.chatPlan('Thanks a lot', 'en'), null);
+  assert.equal(TBT.chatPlan('谢谢', 'zh-CN'), null);
+});
