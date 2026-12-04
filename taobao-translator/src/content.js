@@ -152,7 +152,7 @@
     if (S.enabled && S.imageMode !== 'off') item('화면의 이미지 번역', function () { translateVisibleImages(true); });
     item('페이지 다시 번역', function () { memo.clear(); rescanAll(true); });
     var meta = document.createElement('div'); meta.className = 'meta';
-    meta.textContent = '텍스트 ' + translatedCount + '개 · 이미지 ' + imagesDone + '개 번역됨' + (TBT.ocrReady(S) ? '' : ' · 이미지 번역: 설정에서 API 키 필요');
+    meta.textContent = '텍스트 ' + translatedCount + '개 · 이미지 ' + imagesDone + '개 번역됨 (이미지는 기기 안에서 인식)';
     m.appendChild(meta);
   }
 
@@ -461,28 +461,34 @@
     if (io && !imgState.has(img)) { imgState.set(img, { status: 'seen' }); io.observe(img); }
   }
 
+  function nearViewport(img) {
+    var r = img.getBoundingClientRect(), h = window.innerHeight || 800;
+    return r.bottom > -h * 0.5 && r.top < h * 1.5 && r.width > 0;
+  }
+
   function queueImage(img, manual) {
-    if (!TBT.ocrReady(S)) {
-      if (manual) toast('이미지 번역을 쓰려면 확장 설정에서 OCR API 키를 입력하세요', 5000);
-      return;
-    }
     var st = imgState.get(img) || {};
     var url = imgUrl(img);
     if (!url || st.blob && st.url === url) return;
-    if ((st.status === 'queued' || st.status === 'working' || st.status === 'none' || st.status === 'error') && st.url === url && !manual) return;
+    if ((st.status === 'queued' || st.status === 'working' || st.status === 'none') && st.url === url) return;
+    if (st.status === 'error' && st.url === url && !manual) return;
     if (!img.complete || !img.naturalWidth) {
       img.addEventListener('load', function () { queueImage(img, manual); }, { once: true });
       return;
     }
     if (!eligible(img)) return;
-    st.status = 'queued'; st.url = url; imgState.set(img, st);
-    imgQueue.push(img);
+    st.status = 'queued'; st.url = url; st.manual = !!manual; imgState.set(img, st);
+    // Large product/detail images first, thumbnails after.
+    if (isBig(img) || manual) imgQueue.unshift(img); else imgQueue.push(img);
     pumpImages();
   }
 
   function pumpImages() {
     while (imgActive < 2 && imgQueue.length) {
-      var img = imgQueue.shift();
+      var img = imgQueue.shift(), st = imgState.get(img);
+      if (!st || st.status !== 'queued') continue;
+      // Scrolled away before its turn: drop it, it is re-queued when visible again.
+      if (!st.manual && (!img.isConnected || !nearViewport(img))) { st.status = 'seen'; continue; }
       imgActive++; setBusy(1);
       translateImage(img).catch(function (err) {
         toast('이미지 번역 실패: ' + ((err && err.message) || err), 5000);
@@ -494,9 +500,12 @@
     var imgs = document.querySelectorAll('img'), h = window.innerHeight, n = 0;
     for (var i = 0; i < imgs.length; i++) {
       var r = imgs[i].getBoundingClientRect();
-      if (r.bottom > 0 && r.top < h && r.width >= 48) { if (!imgState.has(imgs[i])) imgState.set(imgs[i], { status: 'seen' }); queueImage(imgs[i], manual); n++; }
+      if (r.bottom > 0 && r.top < h && r.width >= 48) {
+        if (!imgState.has(imgs[i])) imgState.set(imgs[i], { status: 'seen' });
+        if (manual || isBig(imgs[i]) || S.autoThumbs) { queueImage(imgs[i], manual); n++; }
+      }
     }
-    if (manual && TBT.ocrReady(S)) toast(n ? '이미지 ' + n + '개 번역 중…' : '화면에 번역할 이미지가 없습니다');
+    if (manual) toast(n ? '이미지 ' + n + '개 번역 중…' : '화면에 번역할 이미지가 없습니다');
   }
 
   function loadImage(src) {
@@ -521,24 +530,26 @@
     });
   }
 
-  // Render the image into a canvas no larger than the limits; returns {canvas, base64}.
-  function prepareCanvas(im) {
-    var maxSide = S.ocrEngine === 'ocrspace' ? 2000 : 4000, maxArea = 12e6;
-    var w = im.naturalWidth, h = im.naturalHeight;
-    var scale = Math.min(1, maxSide / Math.max(w, h), Math.sqrt(maxArea / (w * h)));
-    for (var attempt = 0; attempt < 5; attempt++) {
-      var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
-      var c = document.createElement('canvas'); c.width = cw; c.height = ch;
-      var ctx = c.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch);
-      ctx.drawImage(im, 0, 0, cw, ch);
-      var dataUrl = c.toDataURL('image/jpeg', 0.88);
-      var b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-      // OCR.space free tier rejects files over 1 MB.
-      if (S.ocrEngine !== 'ocrspace' || b64.length * 0.75 < 950000) return { canvas: c, base64: b64 };
-      scale *= 0.8;
-    }
-    throw new Error('이미지가 너무 큽니다');
+  // OCR runs in the background page. If that is unavailable in this browser,
+  // run the same on-device engine here.
+  function ocrInPage(im) {
+    if (typeof TBTOCR === 'undefined') return Promise.reject(new Error('OCR engine unavailable'));
+    var a = TBT.ext();
+    return TBTOCR.init(a.runtime.getURL('')).then(function () { return TBTOCR.recognize(im); }).then(function (lines) {
+      var blocks = TBT.buildBlocks(lines);
+      return translate(blocks.map(function (b) { return b.text; }), 'auto', 'ko').then(function (tr) {
+        return { w: im.naturalWidth, h: im.naturalHeight, blocks: blocks.map(function (b, i) {
+          return { text: b.text, ko: tr[i] || '', box: b.box, vertical: b.vertical, lines: b.lines.map(function (l) { return { box: l.box }; }) };
+        }) };
+      });
+    });
+  }
+
+  function ocrResult(url, im) {
+    return TBT.sendMessage({ type: 'ocrImage', url: url }, 120000).catch(function (err) {
+      if (/unavailable|no response|Receiving end|Could not establish|unknown message/i.test(String(err && err.message))) return ocrInPage(im);
+      throw err;
+    });
   }
 
   function translateImage(img) {
@@ -546,20 +557,18 @@
     var url = st.url;
     st.status = 'working';
     return fetchImageData(url).then(loadImage).then(function (im) {
-      var prep = prepareCanvas(im);
-      return TBT.sendMessage({
-        type: 'ocrImage', base64: prep.base64, w: prep.canvas.width, h: prep.canvas.height, cacheKey: url
-      }, 70000).then(function (res) {
+      return ocrResult(url, im).then(function (res) {
         if (imgUrl(img) !== url && img.src !== url) { st.status = 'seen'; return; } // image changed meanwhile
-        if (!res || !res.blocks || !res.blocks.length) { st.status = 'none'; return; }
-        var canvas = prep.canvas;
-        if (res.w !== canvas.width || res.h !== canvas.height) {
-          // Cached result from a different render size: redraw at that size.
-          canvas = document.createElement('canvas'); canvas.width = res.w; canvas.height = res.h;
-          canvas.getContext('2d').drawImage(im, 0, 0, res.w, res.h);
-        }
-        var ctx = canvas.getContext('2d');
-        res.blocks.forEach(function (b) { if (b.ko) paintBlock(ctx, b, canvas.width, canvas.height); });
+        if (!res || !res.blocks || !res.blocks.some(function (b) { return b.ko; })) { st.status = 'none'; return; }
+        // Paint at natural resolution (bounded for mobile canvas limits).
+        var w = im.naturalWidth, h = im.naturalHeight;
+        var k = Math.min(1, 4096 / Math.max(w, h), Math.sqrt(12e6 / (w * h)));
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+        var ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
+        var sx = canvas.width / res.w, sy = canvas.height / res.h;
+        res.blocks.forEach(function (b) { if (b.ko) paintBlock(ctx, scaleBlock(b, sx, sy), canvas.width, canvas.height); });
         return new Promise(function (resolve) {
           canvas.toBlob(function (blob) {
             if (!blob) { st.status = 'error'; resolve(); return; }
@@ -571,10 +580,16 @@
             imagesDone++;
             if (!useOriginal()) showTranslatedImage(img, st);
             resolve();
-          }, 'image/jpeg', 0.92);
+          }, 'image/jpeg', 0.93);
         });
       });
     }).catch(function (err) { st.status = 'error'; throw err; });
+  }
+
+  function scaleBox(r, sx, sy) { return { x: r.x * sx, y: r.y * sy, w: r.w * sx, h: r.h * sy }; }
+  function scaleBlock(b, sx, sy) {
+    return { ko: b.ko, vertical: b.vertical, box: scaleBox(b.box, sx, sy),
+      lines: (b.lines || []).map(function (l) { return { box: scaleBox(l.box, sx, sy) }; }) };
   }
 
   function showTranslatedImage(img, st) {
@@ -639,34 +654,120 @@
   }
   function median(arr) { arr.sort(function (x, y) { return x - y; }); return arr[arr.length >> 1] || 0; }
   function lum(c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  function clampRect(r, W, H, pad) {
+    var x0 = Math.max(0, Math.floor(r.x - pad)), y0 = Math.max(0, Math.floor(r.y - pad));
+    var x1 = Math.min(W, Math.ceil(r.x + r.w + pad)), y1 = Math.min(H, Math.ceil(r.y + r.h + pad));
+    return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
+  }
 
+  /** Background, text colour and stroke weight of the original text. */
   function sampleColors(ctx, box, W, H) {
-    var pad = 3;
-    var x = Math.max(0, Math.floor(box.x - pad)), y = Math.max(0, Math.floor(box.y - pad));
-    var w = Math.min(W - x, Math.ceil(box.w + pad * 2)), h = Math.min(H - y, Math.ceil(box.h + pad * 2));
-    if (w < 2 || h < 2) return { bg: [255, 255, 255], fg: [0, 0, 0] };
-    var d = ctx.getImageData(x, y, w, h).data;
+    var R = clampRect(box, W, H, 3);
+    if (R.w < 2 || R.h < 2) return { bg: [255, 255, 255], fg: [0, 0, 0], ink: 0.15 };
+    var d = ctx.getImageData(R.x, R.y, R.w, R.h).data, w = R.w, h = R.h;
     var rs = [], gs = [], bs = [];
     function push(px, py) { var i = (py * w + px) * 4; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]); }
-    var step = Math.max(1, Math.floor((w + h) / 120));
+    var step = Math.max(1, Math.floor((w + h) / 160));
     for (var i = 0; i < w; i += step) { push(i, 0); push(i, h - 1); }
     for (var j = 0; j < h; j += step) { push(0, j); push(w - 1, j); }
     var bg = [median(rs), median(gs), median(bs)];
     // Text colour: average of the pixels furthest from the background.
-    var far = [], maxD = 0, total = w * h, s2 = Math.max(1, Math.floor(Math.sqrt(total / 4000)));
+    var far = [], maxD = 0, s2 = Math.max(1, Math.floor(Math.sqrt(w * h / 6000)));
     for (var yy = 0; yy < h; yy += s2) for (var xx = 0; xx < w; xx += s2) {
       var k = (yy * w + xx) * 4, c = [d[k], d[k + 1], d[k + 2]], dist = colorDist(c, bg);
       if (dist > maxD) maxD = dist;
       far.push([dist, c]);
     }
-    var fg = lum(bg) > 140 ? [0, 0, 0] : [255, 255, 255];
-    if (maxD > 60) {
+    var fg = lum(bg) > 140 ? [20, 20, 20] : [255, 255, 255], stroke = 0;
+    if (maxD > 50) {
       var acc = [0, 0, 0], n = 0;
-      far.forEach(function (p) { if (p[0] >= maxD * 0.65) { acc[0] += p[1][0]; acc[1] += p[1][1]; acc[2] += p[1][2]; n++; } });
+      far.forEach(function (p) {
+        if (p[0] >= maxD * 0.7) { acc[0] += p[1][0]; acc[1] += p[1][1]; acc[2] += p[1][2]; n++; }
+      });
       if (n) fg = [acc[0] / n, acc[1] / n, acc[2] / n].map(Math.round);
-      if (colorDist(fg, bg) < 90) fg = lum(bg) > 140 ? [0, 0, 0] : [255, 255, 255];
+      if (colorDist(fg, bg) < 80) fg = lum(bg) > 140 ? [20, 20, 20] : [255, 255, 255];
+      // Stroke thickness: median length of horizontal ink runs (bold text has thicker strokes).
+      var runs = [], lim = maxD * 0.5, rowStep = Math.max(1, Math.floor(h / 60));
+      for (var ry = 0; ry < h; ry += rowStep) {
+        var run = 0;
+        for (var rx = 0; rx <= w; rx++) {
+          var on = false;
+          if (rx < w) { var q = (ry * w + rx) * 4; on = colorDist([d[q], d[q + 1], d[q + 2]], bg) >= lim; }
+          if (on) run++; else if (run) { runs.push(run); run = 0; }
+        }
+      }
+      if (runs.length) stroke = median(runs);
     }
-    return { bg: bg, fg: fg };
+    return { bg: bg, fg: fg, stroke: stroke };
+  }
+
+  /** How far (px) the area beside the box stays plain background, up to `room`. */
+  function flatExtent(ctx, box, bg, dir, room, W, H) {
+    var y0 = Math.max(0, Math.floor(box.y)), h = Math.min(H - y0, Math.ceil(box.h));
+    if (h < 2 || room <= 0) return 0;
+    var x0 = dir > 0 ? Math.ceil(box.x + box.w) : Math.max(0, Math.floor(box.x - room));
+    var w = Math.min(W - x0, Math.ceil(room));
+    if (w <= 0) return 0;
+    var d = ctx.getImageData(x0, y0, w, h).data, step = Math.max(1, Math.floor(h / 24));
+    for (var i = 0; i < w; i++) {
+      var col = dir > 0 ? i : w - 1 - i;
+      for (var y = 0; y < h; y += step) {
+        var k = (y * w + col) * 4;
+        if (colorDist([d[k], d[k + 1], d[k + 2]], bg) > 45) return i;
+      }
+    }
+    return w;
+  }
+
+  /**
+   * Remove text by rebuilding the area from its surroundings: a Coons patch
+   * (transfinite interpolation) between the four borders, so gradients and
+   * soft shadows continue smoothly instead of becoming a flat box.
+   */
+  function erase(ctx, r, W, H) {
+    var R = clampRect(r, W, H, 2), B = 3;
+    if (R.w < 2 || R.h < 2) return;
+    var O = clampRect(R, W, H, B);
+    var d = ctx.getImageData(O.x, O.y, O.w, O.h).data, ow = O.w;
+    var ox = R.x - O.x, oy = R.y - O.y, w = R.w, h = R.h;
+    function band(rowsOrCols, horizontal) {
+      // median of up to B pixels outside the edge, per position along the edge
+      var len = horizontal ? w : h, out = new Float32Array(len * 3);
+      for (var t = 0; t < len; t++) {
+        var rr = [], gg = [], bb = [];
+        for (var q = 0; q < rowsOrCols.length; q++) {
+          var px = horizontal ? ox + t : rowsOrCols[q], py = horizontal ? rowsOrCols[q] : oy + t;
+          var i = (py * ow + px) * 4; rr.push(d[i]); gg.push(d[i + 1]); bb.push(d[i + 2]);
+        }
+        out[t * 3] = median(rr); out[t * 3 + 1] = median(gg); out[t * 3 + 2] = median(bb);
+      }
+      return out;
+    }
+    function outside(start, dir, limit) {
+      var a = []; for (var q = 1; q <= B; q++) { var v = start + dir * q; if (v >= 0 && v < limit) a.push(v); }
+      return a.length ? a : [start];
+    }
+    var top = band(outside(oy, -1, O.h), true), bot = band(outside(oy + h - 1, 1, O.h), true);
+    var left = band(outside(ox, -1, ow), false), right = band(outside(ox + w - 1, 1, ow), false);
+    var img = ctx.createImageData(w, h), o = img.data;
+    var tl = [], tr = [], bl = [], br = [];
+    for (var c = 0; c < 3; c++) {
+      tl[c] = (top[c] + left[c]) / 2; tr[c] = (top[(w - 1) * 3 + c] + right[c]) / 2;
+      bl[c] = (bot[c] + left[(h - 1) * 3 + c]) / 2; br[c] = (bot[(w - 1) * 3 + c] + right[(h - 1) * 3 + c]) / 2;
+    }
+    for (var y = 0; y < h; y++) {
+      var v = h > 1 ? y / (h - 1) : 0;
+      for (var x = 0; x < w; x++) {
+        var u = w > 1 ? x / (w - 1) : 0, p = (y * w + x) * 4;
+        for (c = 0; c < 3; c++) {
+          var val = (1 - v) * top[x * 3 + c] + v * bot[x * 3 + c] + (1 - u) * left[y * 3 + c] + u * right[y * 3 + c]
+            - ((1 - u) * (1 - v) * tl[c] + u * (1 - v) * tr[c] + (1 - u) * v * bl[c] + u * v * br[c]);
+          o[p + c] = val < 0 ? 0 : val > 255 ? 255 : val;
+        }
+        o[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, R.x, R.y);
   }
 
   function wrapText(ctx, text, maxW) {
@@ -689,35 +790,99 @@
     return lines;
   }
 
-  var FONT = '"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",-apple-system,sans-serif';
+  var FONT = '"Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Noto Sans CJK SC","Malgun Gothic",-apple-system,sans-serif';
+  var LEAD = 1.18;
+
+  function fit(ctx, text, weight, size0, maxW, maxH) {
+    for (var size = size0; size >= 9; size -= Math.max(0.5, size * 0.05)) {
+      ctx.font = weight + ' ' + size.toFixed(1) + 'px ' + FONT;
+      var lines = wrapText(ctx, text, maxW);
+      if (lines.length * size * LEAD <= maxH * 1.08) return { size: size, lines: lines };
+    }
+    ctx.font = weight + ' 9px ' + FONT;
+    return { size: 9, lines: wrapText(ctx, text, maxW) };
+  }
 
   function paintBlock(ctx, block, W, H) {
     var box = block.box;
-    var col = sampleColors(ctx, box, W, H);
-    ctx.fillStyle = 'rgb(' + col.bg.join(',') + ')';
     var rects = block.lines && block.lines.length ? block.lines.map(function (l) { return l.box; }) : [box];
-    rects.forEach(function (r) { ctx.fillRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4); });
+    var col = sampleColors(ctx, box, W, H);
+    rects.forEach(function (r) { erase(ctx, r, W, H); });
 
     var lineH = rects.reduce(function (s, r) { return s + r.h; }, 0) / rects.length;
-    var maxW = Math.max(box.w, lineH * 2), maxH = box.h;
-    var size = Math.max(9, Math.min(lineH * 0.95, maxH)), lines;
-    for (; size >= 9; size -= Math.max(1, size * 0.06)) {
-      ctx.font = (size > 16 ? '600 ' : '') + Math.round(size) + 'px ' + FONT;
-      lines = wrapText(ctx, block.ko, maxW);
-      if (lines.length * size * 1.18 <= maxH * 1.05) break;
+    // Stroke width / line height: bold Chinese >= ~0.09, regular <= ~0.075.
+    var isVertical = block.vertical || box.h > box.w * 1.8;
+    // (a vertical box carries relatively more detector padding across its width)
+    var weight = col.stroke / (isVertical ? box.w * 0.85 : lineH) > 0.083 ? '700' : '500';
+    var fill = 'rgb(' + col.fg.join(',') + ')', halo = 'rgba(' + col.bg.join(',') + ',0.85)';
+
+    if (isVertical) { paintVertical(ctx, block.ko, box, weight, fill, halo, W, H); return; }
+
+    var size0 = lineH * 0.9;
+    var centered = Math.abs(box.x + box.w / 2 - W / 2) < W * 0.08 && box.x > W * 0.06;
+    var f = fit(ctx, block.ko, weight, size0, box.w, box.h);
+    if (rects.length === 1 && f.size < size0 * 0.85) {
+      // A single line that would shrink: widen it into plain background beside it
+      // (never over pictures or other text).
+      var extra;
+      if (centered) {
+        var side = Math.min(box.x, W - box.x - box.w) - 4;
+        extra = 2 * Math.min(flatExtent(ctx, box, col.bg, 1, side, W, H), flatExtent(ctx, box, col.bg, -1, side, W, H));
+      } else {
+        extra = flatExtent(ctx, box, col.bg, 1, W - box.x - box.w - 6, W, H);
+      }
+      var wide = box.w + Math.max(extra, Math.min(box.w * 0.12, extra + box.w * 0.12));
+      if (wide > box.w + 4) {
+        var f2 = fit(ctx, block.ko, weight, size0, wide, box.h);
+        if (f2.size > f.size) {
+          ctx.font = weight + ' ' + f2.size.toFixed(1) + 'px ' + FONT;
+          var need = Math.min(wide, Math.max.apply(null, f2.lines.map(function (l) { return ctx.measureText(l).width; })) + 6);
+          if (need > box.w) {
+            var ex = centered ? { x: box.x + box.w / 2 - need / 2, y: box.y, w: need, h: box.h } : { x: box.x, y: box.y, w: need, h: box.h };
+            erase(ctx, ex, W, H);
+            box = ex;
+          }
+          f = f2;
+        }
+      }
     }
-    if (!lines) return;
-    var totalH = lines.length * size * 1.18;
-    var cx = Math.min(Math.max(box.x + box.w / 2, maxW / 2), W - maxW / 2);
-    // Let overflowing text grow downward a little, with its own background.
-    if (totalH > maxH) {
-      ctx.fillStyle = 'rgb(' + col.bg.join(',') + ')';
-      ctx.fillRect(cx - maxW / 2 - 2, box.y - 2, maxW + 4, Math.min(totalH, H - box.y) + 4);
+    var totalH = f.lines.length * f.size * LEAD;
+    if (totalH > box.h * 1.08) {
+      // Still taller than the box: extend downward over a rebuilt background.
+      erase(ctx, { x: box.x, y: box.y, w: box.w, h: Math.min(totalH, H - box.y) }, W, H);
     }
-    var y0 = box.y + Math.max(0, (maxH - totalH) / 2);
-    ctx.fillStyle = 'rgb(' + col.fg.join(',') + ')';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    lines.forEach(function (ln, i) { ctx.fillText(ln, cx, y0 + i * size * 1.18 + size * 0.06); });
+    ctx.font = weight + ' ' + f.size.toFixed(1) + 'px ' + FONT;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = centered ? 'center' : 'left';
+    var x = centered ? box.x + box.w / 2 : box.x + 1;
+    var y0 = box.y + Math.max(0, (box.h - totalH) / 2) + f.size * LEAD / 2;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(1, f.size * 0.1);
+    ctx.strokeStyle = halo;
+    f.lines.forEach(function (ln, i) {
+      var y = y0 + i * f.size * LEAD;
+      ctx.strokeText(ln, x, y);
+      ctx.fillStyle = fill;
+      ctx.fillText(ln, x, y);
+    });
+  }
+
+  function paintVertical(ctx, text, box, weight, fill, halo, W, H) {
+    var chars = Array.from(text.replace(/\s+/g, ''));
+    if (!chars.length) return;
+    var size = Math.min(box.w * 0.9, box.h / chars.length / 1.08);
+    var cols = 1;
+    while (size < Math.min(box.w * 0.45, 12) && cols < 3) { cols++; size = Math.min(box.w / cols * 0.9, box.h / Math.ceil(chars.length / cols) / 1.08); }
+    size = Math.max(8, size);
+    ctx.font = weight + ' ' + size.toFixed(1) + 'px ' + FONT;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1, size * 0.1); ctx.strokeStyle = halo; ctx.fillStyle = fill;
+    var perCol = Math.ceil(chars.length / cols), colW = box.w / cols;
+    chars.forEach(function (ch, i) {
+      var cIdx = Math.floor(i / perCol), r = i % perCol;   // columns right-to-left
+      var x = box.x + box.w - colW * (cIdx + 0.5), y = box.y + (r + 0.5) * size * 1.08;
+      ctx.strokeText(ch, x, y); ctx.fillText(ch, x, y);
+    });
   }
 
   // ======================================================================

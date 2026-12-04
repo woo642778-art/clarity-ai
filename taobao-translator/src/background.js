@@ -47,7 +47,7 @@
       var out = new Array(texts.length), missing = [], missIdx = [];
       texts.forEach(function (t, i) {
         var key = tl + '|' + t;
-        if (Object.prototype.hasOwnProperty.call(textCache, key)) out[i] = textCache[key];
+        if (Object.prototype.hasOwnProperty.call(textCache, key) && textCache[key]) out[i] = textCache[key];
         else { missing.push(t); missIdx.push(i); }
       });
       if (!missing.length) return out;
@@ -80,20 +80,58 @@
     }).then(blobToDataUrl);
   }
 
+  // ---- on-device OCR (one job at a time: a WASM session is single-threaded) ----
+  var ocrChain = Promise.resolve();
+  function serial(fn) {
+    var p = ocrChain.then(fn, fn);
+    ocrChain = p.catch(function () { /* keep the chain alive */ });
+    return p;
+  }
+
+  function decodeImage(url) {
+    return fetch(url, { credentials: 'omit' }).then(function (r) {
+      if (!r.ok) throw new Error('image HTTP ' + r.status);
+      return r.blob();
+    }).then(function (blob) {
+      if (typeof createImageBitmap === 'function') {
+        return createImageBitmap(blob).catch(function () { return loadViaImg(blob); });
+      }
+      return loadViaImg(blob);
+    });
+  }
+
+  function loadViaImg(blob) {
+    return new Promise(function (resolve, reject) {
+      var u = URL.createObjectURL(blob), im = new Image();
+      im.onload = function () { URL.revokeObjectURL(u); resolve(im); };
+      im.onerror = function () { URL.revokeObjectURL(u); reject(new Error('image decode failed')); };
+      im.src = u;
+    });
+  }
+
   function ocrImage(msg) {
-    return Promise.all([loadCaches(), TBT.loadSettings()]).then(function (res) {
-      var settings = res[1];
-      var key = msg.cacheKey;
+    var key = msg.url;
+    return loadCaches().then(function () {
       if (key && imgCache[key]) return imgCache[key];
-      if (!TBT.ocrReady(settings)) throw new Error('이미지 번역용 OCR API 키가 설정되지 않았습니다');
-      return TBT.ocr(msg.base64, settings).then(function (blocks) {
-        var han = blocks.filter(function (b) { return TBT.hasHan(b.text); });
-        var texts = han.map(function (b) { return b.text; });
+      return serial(function () {
+        return TBTOCR.init(api.runtime.getURL('')).then(function () {
+          return decodeImage(msg.url);
+        }).then(function (img) {
+          var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+          return TBTOCR.recognize(img).then(function (lines) {
+            if (img.close) img.close();
+            return { w: W, h: H, lines: lines };
+          });
+        });
+      }).then(function (r) {
+        var blocks = TBT.buildBlocks(r.lines);
+        var texts = blocks.map(function (b) { return b.text; });
         return (texts.length ? translate({ texts: texts, sl: 'auto', tl: 'ko' }) : Promise.resolve([])).then(function (tr) {
           var result = {
-            w: msg.w, h: msg.h,
-            blocks: han.map(function (b, i) {
-              return { text: b.text, ko: tr[i] || '', box: b.box, lines: b.lines.map(function (l) { return { box: l.box }; }) };
+            w: r.w, h: r.h,
+            blocks: blocks.map(function (b, i) {
+              return { text: b.text, ko: tr[i] || '', box: b.box, vertical: b.vertical,
+                lines: b.lines.map(function (l) { return { box: l.box }; }) };
             })
           };
           if (key) { imgCache[key] = result; scheduleSave(); }

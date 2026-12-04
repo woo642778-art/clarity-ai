@@ -1,0 +1,17 @@
+Third-party components bundled in the built extension (not stored in Git;
+scripts/build.py downloads them from the pinned URLs in assets.lock.json and
+verifies their SHA-256 hashes).
+
+1. ONNX Runtime Web 1.22.0 (ort/*)
+   Copyright (c) Microsoft Corporation. MIT License, see onnxruntime-web-MIT.txt.
+   Source: https://www.npmjs.com/package/onnxruntime-web
+
+2. PaddleOCR PP-OCRv5 mobile text detection and recognition models,
+   character dictionary (models/*)
+   Copyright (c) PaddlePaddle Authors. Apache License 2.0, see PaddleOCR-Apache-2.0.txt.
+   Models: https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det
+           https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec
+   ONNX exports used: https://huggingface.co/itextresearch/itext-PP-OCRv5_mobile_det_infer
+                      https://huggingface.co/itextresearch/itext-PP-OCRv5_mobile_rec_infer
+   The dictionary is extracted unchanged from PostProcess.character_dict of the
+   official PP-OCRv5_mobile_rec inference.yml.

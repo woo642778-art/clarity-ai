@@ -6,17 +6,14 @@
 var TBT = (function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   var DEFAULTS = {
     enabled: true,            // master switch
     showOriginal: false,      // show original Chinese instead of translation
-    engine: 'google-free',    // 'google-free' | 'google-cloud'
-    cloudKey: '',             // Google Cloud API key (Translation and/or Vision)
+    engine: 'auto',           // 'auto' (Google, then Microsoft) | 'google' | 'microsoft'
     imageMode: 'auto',        // 'off' | 'manual' | 'auto'
-    autoThumbs: false,        // auto-translate small images (thumbnails) too
-    ocrEngine: 'google-vision', // 'google-vision' | 'ocrspace'
-    ocrSpaceKey: '',          // OCR.space API key
+    autoThumbs: true,         // auto-translate small images (thumbnails) too
     searchAuto: true,         // translate Korean search queries to Chinese
     inputHelper: true,        // Korean->Chinese bar for text fields (chat)
     fab: true                 // floating control button
@@ -178,17 +175,57 @@ var TBT = (function () {
     });
   }
 
-  // ---------- Google Cloud Translation v2 (API key) ----------
-  function googleCloudBatch(texts, sl, tl, key) {
-    if (!key) return Promise.reject(new Error('Google Cloud API 키가 없습니다'));
-    var payload = { q: texts, target: tl, format: 'text' };
-    if (sl && sl !== 'auto') payload.source = sl;
-    return fetchJson('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(key), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-    }, 15000).then(function (d) {
-      var tr = d && d.data && d.data.translations;
-      if (!Array.isArray(tr) || tr.length !== texts.length) throw new Error('Unexpected Cloud Translation response');
-      return tr.map(function (x) { return x.translatedText; });
+  // ---------- Microsoft Translator (Edge's keyless endpoint) ----------
+  var msToken = null, msTokenExp = 0;
+  var MS_LANG = { 'zh-CN': 'zh-Hans', 'ko': 'ko', 'auto': '' };
+
+  function msAuth() {
+    var now = Date.now();
+    if (msToken && now < msTokenExp) return Promise.resolve(msToken);
+    return withTimeout(fetch('https://edge.microsoft.com/translate/auth'), 10000, 'auth').then(function (r) {
+      if (!r.ok) throw new Error('Microsoft auth HTTP ' + r.status);
+      return r.text();
+    }).then(function (tok) {
+      tok = (tok || '').trim();
+      if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(tok)) throw new Error('Microsoft auth: unexpected token');
+      var exp = now + 8 * 60000;
+      try {
+        var payload = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        if (payload.exp) exp = Math.min(exp, payload.exp * 1000 - 60000);
+      } catch (e) { /* keep default lifetime */ }
+      msToken = tok; msTokenExp = exp;
+      return tok;
+    });
+  }
+
+  function microsoftBatch(texts, sl, tl) {
+    return msAuth().then(function (tok) {
+      var from = MS_LANG[sl] != null ? MS_LANG[sl] : sl;
+      var url = 'https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&textType=plain&to=' +
+        encodeURIComponent(MS_LANG[tl] || tl) + (from ? '&from=' + encodeURIComponent(from) : '');
+      return fetchJson(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+        body: JSON.stringify(texts.map(function (t) { return { Text: t }; }))
+      }, 15000);
+    }).then(function (d) {
+      if (!Array.isArray(d) || d.length !== texts.length) throw new Error('Unexpected Microsoft response');
+      return d.map(function (x) { return x && x.translations && x.translations[0] ? x.translations[0].text : ''; });
+    }).catch(function (e) { msToken = null; throw e; });
+  }
+
+  // When Google fails (rate limit, format change), use Microsoft for a while.
+  var googleDownUntil = 0;
+
+  function engineBatch(texts, sl, tl, engine) {
+    if (engine === 'microsoft') return microsoftBatch(texts, sl, tl);
+    if (engine === 'google') return googleFreeBatch(texts, sl, tl);
+    if (Date.now() < googleDownUntil) {
+      return microsoftBatch(texts, sl, tl).catch(function () { return googleFreeBatch(texts, sl, tl); });
+    }
+    return googleFreeBatch(texts, sl, tl).catch(function (err) {
+      googleDownUntil = Date.now() + 5 * 60000;
+      return microsoftBatch(texts, sl, tl).catch(function () { throw err; });
     });
   }
 
@@ -206,9 +243,8 @@ var TBT = (function () {
     }
     if (!todo.length) return Promise.resolve(out);
     var groups = chunk(todo, 40, 3500);
-    var useCloud = settings.engine === 'google-cloud' && settings.cloudKey;
     return mapLimit(groups, 2, function (g) {
-      return useCloud ? googleCloudBatch(g, sl, tl, settings.cloudKey) : googleFreeBatch(g, sl, tl);
+      return engineBatch(g, sl, tl, settings.engine || 'auto');
     }).then(function (res) {
       var flat = [].concat.apply([], res);
       for (var j = 0; j < flat.length; j++) out[todoIdx[j]] = decodeEntities(flat[j], todo[j]);
@@ -216,137 +252,54 @@ var TBT = (function () {
     });
   }
 
-  // ---------- OCR ----------
-  function bboxOf(vertices) {
-    var xs = [], ys = [];
-    (vertices || []).forEach(function (v) { xs.push(v.x || 0); ys.push(v.y || 0); });
-    if (!xs.length) return null;
-    var x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys);
-    return { x: x0, y: y0, w: Math.max.apply(null, xs) - x0, h: Math.max.apply(null, ys) - y0 };
-  }
+  // ---------- OCR post-processing ----------
   function unionBox(a, b) {
     if (!a) return b; if (!b) return a;
     var x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
     return { x: x, y: y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
   }
 
-  /**
-   * Convert a Vision API fullTextAnnotation into blocks:
-   * [{ text, box:{x,y,w,h}, lines:[{text, box}] }]
-   */
-  function parseVision(resp) {
-    var r = resp && resp.responses && resp.responses[0];
-    if (r && r.error) throw new Error('Vision: ' + (r.error.message || 'error'));
-    var fta = r && r.fullTextAnnotation;
-    var blocks = [];
-    if (!fta || !fta.pages) return blocks;
-    fta.pages.forEach(function (page) {
-      (page.blocks || []).forEach(function (block) {
-        (block.paragraphs || []).forEach(function (para) {
-          var lines = [], line = { text: '', box: null };
-          (para.words || []).forEach(function (word) {
-            (word.symbols || []).forEach(function (sym) {
-              line.text += sym.text || '';
-              line.box = unionBox(line.box, bboxOf(sym.boundingBox && sym.boundingBox.vertices));
-              var br = sym.property && sym.property.detectedBreak && sym.property.detectedBreak.type;
-              if (br === 'SPACE' || br === 'SURE_SPACE') line.text += ' ';
-              if (br === 'EOL_SURE_SPACE' || br === 'LINE_BREAK' || br === 'HYPHEN') {
-                if (line.text.trim()) lines.push({ text: line.text.trim(), box: line.box });
-                line = { text: '', box: null };
-              }
-            });
-          });
-          if (line.text.trim()) lines.push({ text: line.text.trim(), box: line.box });
-          if (!lines.length) return;
-          var box = null, text = '';
-          lines.forEach(function (l) {
-            box = unionBox(box, l.box);
-            // Chinese lines join without spaces; latin text keeps a space.
-            text += (text && /[A-Za-z0-9]$/.test(text) && /^[A-Za-z0-9]/.test(l.text)) ? ' ' + l.text : l.text;
-          });
-          blocks.push({ text: text, box: box || bboxOf(para.boundingBox && para.boundingBox.vertices), lines: lines.filter(function (l) { return l.box; }) });
-        });
-      });
-    });
-    return blocks.filter(function (b) { return b.box && b.box.w > 2 && b.box.h > 2; });
+  function joinText(a, b) {
+    return (a && /[A-Za-z0-9]$/.test(a) && /^[A-Za-z0-9]/.test(b)) ? a + ' ' + b : a + b;
   }
 
-  /** Convert OCR.space overlay lines into blocks by merging close lines. */
-  function parseOcrSpace(resp) {
-    if (!resp) return [];
-    if (resp.IsErroredOnProcessing) {
-      var em = resp.ErrorMessage;
-      throw new Error('OCR.space: ' + (Array.isArray(em) ? em.join(' ') : (em || 'error')));
-    }
-    var lines = [];
-    (resp.ParsedResults || []).forEach(function (pr) {
-      var ov = pr.TextOverlay && pr.TextOverlay.Lines;
-      (ov || []).forEach(function (ln) {
-        var box = null, text = '';
-        (ln.Words || []).forEach(function (w) {
-          box = unionBox(box, { x: w.Left, y: w.Top, w: w.Width, h: w.Height });
-          text += (text && /[A-Za-z0-9]$/.test(text) && /^[A-Za-z0-9]/.test(w.WordText)) ? ' ' + w.WordText : w.WordText;
-        });
-        if (box && text) lines.push({ text: ln.LineText || text, box: box });
-      });
-    });
-    return mergeLines(lines);
-  }
-
-  // Group lines that are vertically adjacent and horizontally overlapping.
+  // Group OCR lines that belong to one paragraph (vertically adjacent,
+  // horizontally overlapping, similar height) so they are translated together.
   function mergeLines(lines) {
-    lines.sort(function (a, b) { return a.box.y - b.box.y || a.box.x - b.box.x; });
+    lines = lines.slice().sort(function (a, b) { return a.box.y - b.box.y || a.box.x - b.box.x; });
     var blocks = [];
     lines.forEach(function (l) {
-      var last = blocks[blocks.length - 1];
-      if (last) {
-        var prev = last.lines[last.lines.length - 1].box, b = l.box;
-        var gap = b.y - (prev.y + prev.h);
-        var overlap = Math.min(prev.x + prev.w, b.x + b.w) - Math.max(prev.x, b.x);
-        var similarH = Math.abs(prev.h - b.h) < Math.max(prev.h, b.h) * 0.35;
-        if (gap >= -prev.h * 0.3 && gap < prev.h * 0.6 && overlap > Math.min(prev.w, b.w) * 0.3 && similarH) {
-          last.lines.push(l); last.box = unionBox(last.box, b); last.text += l.text; return;
+      if (!l.vertical) {
+        for (var k = blocks.length - 1; k >= 0 && k >= blocks.length - 4; k--) {
+          var last = blocks[k];
+          if (last.vertical) continue;
+          var prev = last.lines[last.lines.length - 1].box, b = l.box;
+          var gap = b.y - (prev.y + prev.h);
+          var overlap = Math.min(prev.x + prev.w, b.x + b.w) - Math.max(prev.x, b.x);
+          var similarH = Math.abs(prev.h - b.h) < Math.max(prev.h, b.h) * 0.2;
+          // Paragraph lines share a left edge or a centre line; separate slogans usually do not
+          // sit this close together with the same size and alignment.
+          var aligned = Math.abs(prev.x - b.x) < prev.h * 0.6 ||
+            Math.abs((prev.x + prev.w / 2) - (b.x + b.w / 2)) < prev.h * 0.6;
+          // A wrapped sentence fills its line; a list item ("品牌：…") or a line that ends
+          // early is a deliberate break and stays a separate block.
+          var prevText = last.lines[last.lines.length - 1].text;
+          var hardBreak = /[：:。！？!?；;]\s*$/.test(prevText) || /[：:]/.test(prevText) || /[：:]/.test(l.text) ||
+            prev.w < last.box.w * 0.85 || prev.w < b.w * 0.85;
+          if (!hardBreak && gap >= -prev.h * 0.3 && gap < prev.h * 0.45 && overlap > Math.min(prev.w, b.w) * 0.3 && similarH && aligned) {
+            last.lines.push(l); last.box = unionBox(last.box, b); last.text = joinText(last.text, l.text); return;
+          }
         }
       }
-      blocks.push({ text: l.text, box: l.box, lines: [l] });
+      blocks.push({ text: l.text, box: l.box, lines: [l], vertical: !!l.vertical });
     });
     return blocks;
   }
 
-  function ocrGoogleVision(base64, key) {
-    if (!key) return Promise.reject(new Error('Google Cloud API 키가 필요합니다 (설정에서 입력)'));
-    return fetchJson('https://vision.googleapis.com/v1/images:annotate?key=' + encodeURIComponent(key), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ requests: [{
-        image: { content: base64 },
-        features: [{ type: 'TEXT_DETECTION' }],
-        imageContext: { languageHints: ['zh', 'zh-Hant', 'en'] }
-      }] })
-    }, 30000).then(parseVision);
-  }
-
-  function ocrSpace(base64, key) {
-    if (!key) return Promise.reject(new Error('OCR.space API 키가 필요합니다 (설정에서 입력)'));
-    var fd = new FormData();
-    fd.append('apikey', key);
-    fd.append('language', 'chs');
-    fd.append('isOverlayRequired', 'true');
-    fd.append('OCREngine', '1');
-    fd.append('scale', 'true');
-    fd.append('base64Image', 'data:image/jpeg;base64,' + base64);
-    return fetchJson('https://api.ocr.space/parse/image', { method: 'POST', body: fd }, 40000).then(parseOcrSpace);
-  }
-
-  function ocr(base64, settings) {
-    settings = settings || DEFAULTS;
-    if (settings.ocrEngine === 'ocrspace') return ocrSpace(base64, settings.ocrSpaceKey);
-    return ocrGoogleVision(base64, settings.cloudKey);
-  }
-
-  function ocrReady(settings) {
-    if (!settings) return false;
-    return settings.ocrEngine === 'ocrspace' ? !!settings.ocrSpaceKey : !!settings.cloudKey;
+  /** OCR lines -> blocks that contain Chinese (the only ones worth translating). */
+  function buildBlocks(lines) {
+    return mergeLines(lines.filter(function (l) { return l && l.text && l.box; }))
+      .filter(function (b) { return hasHan(b.text); });
   }
 
   // ---------- search query handling ----------
@@ -445,8 +398,7 @@ var TBT = (function () {
     VERSION: VERSION, DEFAULTS: DEFAULTS, GLOSSARY: GLOSSARY,
     hasHan: hasHan, hasHangul: hasHangul, glossary: glossary, chunk: chunk,
     decodeEntities: decodeEntities, parseBatch: parseBatch, parseSingle: parseSingle,
-    translateTexts: translateTexts, parseVision: parseVision, parseOcrSpace: parseOcrSpace,
-    mergeLines: mergeLines, ocr: ocr, ocrReady: ocrReady,
+    translateTexts: translateTexts, microsoftBatch: microsoftBatch, mergeLines: mergeLines, buildBlocks: buildBlocks,
     findKoreanQuery: findKoreanQuery, replaceQuery: replaceQuery,
     ext: ext, callApi: callApi, loadSettings: loadSettings, saveSettings: saveSettings,
     sendMessage: sendMessage, mapLimit: mapLimit

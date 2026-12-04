@@ -7,13 +7,30 @@ const assert = require('assert/strict');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const IMG = fs.readFileSync(path.join(__dirname, 'fixture-image.png'));
+const UNPACKED = path.join(ROOT, 'dist/unpacked');   // built by: python3 scripts/build.py --stage
+const POSTER = fs.readFileSync(path.join(__dirname, 'fixtures/poster.png'));
+const DETAIL = fs.readFileSync(path.join(__dirname, 'fixtures/detail.png'));
+if (!fs.existsSync(path.join(UNPACKED, 'models/ppocrv5_mobile_rec.onnx'))) {
+  console.error('Run "python3 scripts/build.py --stage" first (needs the OCR models).');
+  process.exit(2);
+}
 const SHOT = process.env.SHOT_DIR || path.join(ROOT, 'dist');
 
-const ZH_KO = { '女装连衣裙 - 淘宝': '여성 원피스 - 타오바오' };
+const ZH_KO = {
+  '女装连衣裙 - 淘宝': '여성 원피스 - 타오바오',
+  '全场包邮 限时特惠': '전 품목 무료배송 기간 한정 특가', '全场包邮限时特惠': '전 품목 무료배송 기간 한정 특가',
+  '新款女装连衣裙': '신상 여성 원피스', '纯棉面料 透气舒适': '순면 원단 통기성 편안함', '纯棉面料透气舒适': '순면 원단 통기성 편안함',
+  '七天无理由退換': '7일 무조건 반품', '领券立减50元': '쿠폰 받고 50위안 즉시 할인', '尺码：SMLXL': '사이즈: S M L XL',
+  '正品保障 假一赔四': '정품 보장 가품 시 4배 보상', '正品保障假一赔四': '정품 보장 가품 시 4배 보상',
+  '产品参数': '제품 사양', '品牌：花间集': '브랜드: 화젠지', '面料成分：棉95%氨纶5%': '원단: 면 95% 스판 5%',
+  '适用季节：春秋': '추천 계절: 봄·가을', '温馨提示：手工测量存在1-3厘米误差': '안내: 수작업 측정으로 1~3cm 오차가 있을 수 있습니다',
+  '机洗不褪色不起球': '세탁기 OK 물빠짐·보풀 없음', '精选优质面料': '엄선한 고급 원단', '亲肤柔软': '피부에 부드러움',
+  '买就送运费险': '구매 시 반품배송비 보험 증정', '新品上市': '신상출시'
+};
+const requested = new Set();
 const KO_ZH = { '원피스': '连衣裙', '안녕하세요 재고 있나요': '你好 有货吗' };
 const ZH_BACK = { '你好 有货吗': '안녕하세요, 재고 있나요?' };
-const stats = { translateCalls: 0, visionCalls: 0, imageCalls: 0 };
+const stats = { translateCalls: 0, imageCalls: 0 };
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
@@ -25,7 +42,9 @@ const ITEM_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>女�
 <form id="f" action="https://s.taobao.com/search" method="get"><input id="q" name="q" type="search"></form>
 <textarea id="msg"></textarea>
 <div id="skip" class="notranslate">不要翻译</div>
-<img id="big" src="https://img.alicdn.com/imgextra/test.png" style="width:100%;display:block">
+<img id="big" src="https://img.alicdn.com/imgextra/poster.png" style="width:100%;display:block">
+<img id="thumb" src="https://img.alicdn.com/imgextra/poster.png?thumb" style="width:120px;display:block">
+<img id="detail" src="https://img.alicdn.com/imgextra/detail.png" style="width:100%;display:block">
 <div id="dyn"></div>
 <script>setTimeout(function(){ document.getElementById('dyn').innerHTML = '<p id="d1">七天无理由退换</p>'; }, 600);</script>
 </body></html>`;
@@ -40,6 +59,7 @@ function mockRuntime(settings) {
   window.chrome = window.chrome || {};
   window.chrome.runtime = {
     lastError: undefined,
+    getURL: (p) => 'https://ext.test/' + p,
     onMessage: { addListener: (fn) => msgListeners.push(fn) },
     sendMessage: (msg, cb) => {
       let done = false;
@@ -63,38 +83,41 @@ function mockRuntime(settings) {
 async function main() {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
-  const settings = { enabled: true, showOriginal: false, engine: 'google-free', cloudKey: 'TESTKEY', imageMode: 'auto',
-    autoThumbs: false, ocrEngine: 'google-vision', ocrSpaceKey: '', searchAuto: true, inputHelper: true, fab: true };
+  const settings = { enabled: true, showOriginal: false, engine: 'auto', imageMode: 'auto',
+    autoThumbs: true, searchAuto: true, inputHelper: true, fab: true };
   await context.addInitScript(mockRuntime, settings);
   // Extension scripts share one global scope (like a content-script world), so
   // inject them as a single init script.
-  await context.addInitScript({ content: ['src/core.js', 'src/background.js', 'src/content.js'].map(read).join('\n;\n') });
+  // Same script lists as manifest.json (background + content share this page here).
+  const scripts = ['src/core.js', 'ort/ort.wasm.min.js', 'src/ocr.js', 'src/background.js', 'src/content.js'];
+  await context.addInitScript({ content: scripts.map((f) => fs.readFileSync(path.join(UNPACKED, f), 'utf8')).join('\n;\n') });
+  // Extension files (WASM runtime, models) served from a stand-in extension origin.
+  await context.route('https://ext.test/**', (r) => {
+    const rel = decodeURIComponent(new URL(r.request().url()).pathname.slice(1));
+    const file = path.join(UNPACKED, rel);
+    if (!file.startsWith(UNPACKED) || !fs.existsSync(file)) return r.fulfill({ status: 404, body: 'nf', headers: CORS });
+    const type = rel.endsWith('.wasm') ? 'application/wasm' : /\.m?js$/.test(rel) ? 'text/javascript' : 'application/octet-stream';
+    r.fulfill({ contentType: type, body: fs.readFileSync(file), headers: CORS });
+  });
 
   await context.route('https://item.taobao.com/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: ITEM_HTML }));
   await context.route('https://s.taobao.com/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: SEARCH_HTML }));
-  await context.route('https://img.alicdn.com/**', (r) => { stats.imageCalls++; r.fulfill({ contentType: 'image/png', body: IMG, headers: CORS }); });
+  await context.route('https://img.alicdn.com/**', (r) => {
+    stats.imageCalls++;
+    r.fulfill({ contentType: 'image/png', body: r.request().url().includes('detail') ? DETAIL : POSTER, headers: CORS });
+  });
   await context.route('https://translate.googleapis.com/**', (r) => {
     stats.translateCalls++;
     const u = new URL(r.request().url());
     const tl = u.searchParams.get('tl');
     const qs = new URLSearchParams(r.request().postData() || '').getAll('q');
     const out = qs.map((q) => {
+      requested.add(q);
       if (tl === 'ko') return [ZH_BACK[q] || ZH_KO[q] || '[KO]' + q, 'zh-CN'];
       return KO_ZH[q] || '[ZH]' + q;
     });
     r.fulfill({ contentType: 'application/json', body: JSON.stringify(out), headers: CORS });
   });
-  await context.route('https://vision.googleapis.com/**', (r) => {
-    stats.visionCalls++;
-    const req = JSON.parse(r.request().postData());
-    assert.ok(req.requests[0].image.content.length > 100, 'image sent as base64');
-    const sym = (t, x, br) => ({ text: t, boundingBox: { vertices: [{ x, y: 24 }, { x: x + 36, y: 24 }, { x: x + 36, y: 56 }, { x, y: 56 }] },
-      property: br ? { detectedBreak: { type: br } } : undefined });
-    const body = { responses: [{ fullTextAnnotation: { pages: [{ blocks: [{ paragraphs: [{ words: [{ symbols: [
-      sym('全', 22), sym('场', 60), sym('包', 98), sym('邮', 136, 'LINE_BREAK')] }] }] }] }] } }] };
-    r.fulfill({ contentType: 'application/json', body: JSON.stringify(body), headers: CORS });
-  });
-
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -125,25 +148,48 @@ async function main() {
   });
   await check('page text update re-translated', async () => {
     await page.$eval('#t1', (el) => { el.firstChild.nodeValue = '男装外套'; });
-    await page.waitForFunction(() => document.getElementById('t1').textContent === '[KO]男装外套', null, { timeout: 3000 });
+    // 15 s: in this harness OCR shares the page thread; in the extension it runs in the background page.
+    await page.waitForFunction(() => document.getElementById('t1').textContent === '[KO]男装外套', null, { timeout: 15000 });
   });
-  await check('image OCR translated into blob image', async () => {
-    await page.waitForFunction(() => document.getElementById('big').src.startsWith('blob:'), null, { timeout: 8000 });
-    const px = await page.$eval('#big', (img) => new Promise((res) => {
-      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
-      const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-      // Count saturated red stroke pixels that remain inside the old text box.
-      const d = x.getImageData(20, 20, 160, 40).data; let red = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i] > 180 && d[i + 1] < 60 && d[i + 2] < 60) red++;
-      const below = x.getImageData(200, 250, 1, 1).data; // untouched blue area
-      res({ red, w: c.width, h: c.height, below: Array.from(below).slice(0, 3) });
+  await check('on-device OCR: product image translated without any API key', async () => {
+    await page.waitForFunction(() => document.getElementById('big').src.startsWith('blob:'), null, { timeout: 60000 });
+    for (const zh of ['新款女装连衣裙', '领券立减50元', '正品保障 假一赔四', '七天无理由退換']) {
+      assert.ok(requested.has(zh), 'OCR text sent for translation: ' + zh + ' / got: ' + [...requested].join(','));
+    }
+    const diff = await page.$eval('#big', (img) => new Promise((res) => {
+      const a = new Image(); a.crossOrigin = 'anonymous'; a.src = 'https://img.alicdn.com/imgextra/poster.png';
+      a.onload = () => {
+        const W = img.naturalWidth, H = img.naturalHeight, c1 = document.createElement('canvas'), c2 = document.createElement('canvas');
+        c1.width = c2.width = W; c1.height = c2.height = H;
+        const x1 = c1.getContext('2d'), x2 = c2.getContext('2d'); x1.drawImage(img, 0, 0); x2.drawImage(a, 0, 0);
+        const region = (x, y, w, h) => { const p = x1.getImageData(x, y, w, h).data, q = x2.getImageData(x, y, w, h).data; let s = 0;
+          for (let i = 0; i < p.length; i += 4) s += Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]);
+          return s / (p.length / 4) / 3; };
+        res({ W, H, text: region(40, 189, 448, 64), photo: region(520, 380, 120, 120), card: region(70, 744, 600, 14) });  // card below the (widened) coupon text
+      };
     }));
-    assert.equal(px.w, 400); assert.equal(px.h, 300);
-    // The fixture has ~3000 red glyph pixels there; the repaint keeps the text colour
-    // (red) for the new Korean text, so only a small fraction may remain.
-    assert.ok(px.red < 800, 'original glyphs erased, red pixels now=' + px.red);
-    [30, 120, 200].forEach((v, i) => assert.ok(Math.abs(px.below[i] - v) <= 4, 'untouched area kept (JPEG tolerance): ' + px.below));
+    assert.equal(diff.W, 750); assert.equal(diff.H, 1000);
+    assert.ok(diff.text > 8, 'text area repainted (mean diff ' + diff.text.toFixed(1) + ')');
+    assert.ok(diff.photo < 3, 'product area untouched (mean diff ' + diff.photo.toFixed(1) + ')');
+    assert.ok(diff.card < 3, 'empty card area untouched (mean diff ' + diff.card.toFixed(1) + ')');
   });
+  await check('thumbnail and tall detail image translated automatically', async () => {
+    await page.waitForFunction(() => document.getElementById('thumb').src.startsWith('blob:'), null, { timeout: 60000 });
+    await page.$eval('#detail', (e) => e.scrollIntoView());
+    await page.waitForFunction(() => document.getElementById('detail').src.startsWith('blob:'), null, { timeout: 90000 });
+    for (const zh of ['机洗不褪色不起球', '温馨提示：手工测量存在1-3厘米误差', '新品上市', '精选优质面料', '品牌：花间集', '适用季节：春秋']) {
+      assert.ok(requested.has(zh), 'detail OCR text sent for translation: ' + zh);
+    }
+    assert.ok(![...requested].includes('•'), 'non-Chinese OCR noise is not translated');
+  });
+  await page.$eval('#big', (e) => e.scrollIntoView());
+  await page.screenshot({ path: path.join(SHOT, 'e2e-image.png') });
+  await page.$eval('#big', (img) => { const c = document.createElement('a'); c.id = 'dl'; c.href = img.src; document.body.appendChild(c); });
+  fs.writeFileSync(path.join(SHOT, 'e2e-poster-translated.jpg'), Buffer.from(await page.evaluate(async () => {
+    const b = await (await fetch(document.getElementById('big').src)).arrayBuffer(); return Array.from(new Uint8Array(b)); })));
+  fs.writeFileSync(path.join(SHOT, 'e2e-detail-translated.jpg'), Buffer.from(await page.evaluate(async () => {
+    const b = await (await fetch(document.getElementById('detail').src)).arrayBuffer(); return Array.from(new Uint8Array(b)); })));
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: path.join(SHOT, 'e2e-item.png') });
 
   await check('show original toggles text and image back', async () => {
@@ -151,7 +197,7 @@ async function main() {
       o.settings.showOriginal = true; chrome.storage.local.set({ settings: o.settings }, r);
     })));
     await page.waitForFunction(() => document.getElementById('t1').textContent === '男装外套', null, { timeout: 3000 });
-    assert.equal(await page.getAttribute('#big', 'src'), 'https://img.alicdn.com/imgextra/test.png');
+    assert.equal(await page.getAttribute('#big', 'src'), 'https://img.alicdn.com/imgextra/poster.png');
     assert.equal(await page.getAttribute('#search', 'placeholder'), '搜索宝贝');
     await page.evaluate(() => new Promise((r) => chrome.storage.local.get(['settings'], (o) => {
       o.settings.showOriginal = false; chrome.storage.local.set({ settings: o.settings }, r);
@@ -186,13 +232,12 @@ async function main() {
   await check('countdown-style churn is throttled', async () => {
     await page.goto('https://item.taobao.com/item.htm?id=2');
     await page.waitForFunction(() => document.getElementById('t1').textContent.startsWith('[KO]'), null, { timeout: 5000 });
-    const before = stats.translateCalls;
     for (let i = 0; i < 10; i++) {
       await page.$eval('#t1', (el, i) => { el.firstChild.nodeValue = '剩余 0' + i + ' 秒'; }, i);
       await page.waitForTimeout(250);
     }
     await page.waitForTimeout(500);
-    const used = stats.translateCalls - before;
+    const used = [...requested].filter((q) => q.startsWith('剩余')).length;
     assert.ok(used <= 5, 'translation requests for 10 rapid rewrites: ' + used);
   });
 
@@ -211,15 +256,14 @@ async function main() {
     const perr = [];
     pop.on('pageerror', (e) => perr.push(e.message));
     await pop.goto('file://' + path.join(ROOT, 'popup/popup.html'));
-    await pop.waitForFunction(() => document.getElementById('ver').textContent === 'v1.0.0', null, { timeout: 3000 });
+    await pop.waitForFunction(() => document.getElementById('ver').textContent === 'v1.1.0', null, { timeout: 3000 });
     assert.equal(await pop.$eval('#imageMode', (e) => e.value), 'auto');
-    assert.equal(await pop.isVisible('#ocrSpaceKeyRow'), false);
-    await pop.selectOption('#ocrEngine', 'ocrspace');
-    assert.equal(await pop.isVisible('#ocrSpaceKeyRow'), true);
-    await pop.fill('#ocrSpaceKey', 'K123');
-    await pop.press('#ocrSpaceKey', 'Tab');
+    assert.equal(await pop.locator('input[type=password], input[type=text]').count(), 0, 'no API key fields');
+    await pop.selectOption('#engine', 'microsoft');
+    await pop.selectOption('#imageMode', 'manual');
     const saved = await pop.evaluate(() => new Promise((r) => chrome.storage.local.get(['settings'], (o) => r(o.settings))));
-    assert.equal(saved.ocrEngine, 'ocrspace'); assert.equal(saved.ocrSpaceKey, 'K123');
+    assert.equal(saved.engine, 'microsoft'); assert.equal(saved.imageMode, 'manual');
+    assert.equal(await pop.isDisabled('#autoThumbs'), true);
     await pop.screenshot({ path: path.join(SHOT, 'e2e-popup.png'), fullPage: true });
     assert.deepEqual(perr, []);
     await pop.close();

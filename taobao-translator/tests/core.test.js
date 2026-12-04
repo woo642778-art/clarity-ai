@@ -59,37 +59,6 @@ test('Korean search query detection and replacement', () => {
   assert.equal(TBT.findKoreanQuery('https://s.taobao.com/search?q=dress'), null);
 });
 
-test('parseVision builds paragraph blocks with line boxes', () => {
-  const sym = (t, x, y, br) => ({
-    text: t,
-    boundingBox: { vertices: [{ x, y }, { x: x + 10, y }, { x: x + 10, y: y + 12 }, { x, y: y + 12 }] },
-    property: br ? { detectedBreak: { type: br } } : undefined
-  });
-  const resp = { responses: [{ fullTextAnnotation: { pages: [{ blocks: [{ paragraphs: [{
-    words: [
-      { symbols: [sym('全', 10, 10), sym('场', 20, 10), sym('包', 30, 10, 'EOL_SURE_SPACE')] },
-      { symbols: [sym('邮', 10, 30), sym('哦', 20, 30, 'LINE_BREAK')] }
-    ]
-  }] }] }] } }] };
-  const blocks = TBT.parseVision(resp);
-  assert.equal(blocks.length, 1);
-  assert.equal(blocks[0].text, '全场包邮哦');
-  assert.equal(blocks[0].lines.length, 2);
-  assert.deepEqual(blocks[0].box, { x: 10, y: 10, w: 30, h: 32 });
-  assert.throws(() => TBT.parseVision({ responses: [{ error: { message: 'bad key' } }] }), /bad key/);
-  assert.deepEqual(TBT.parseVision({ responses: [{}] }), []);
-});
-
-test('parseOcrSpace merges adjacent lines', () => {
-  const line = (t, x, y) => ({ LineText: t, Words: [{ WordText: t, Left: x, Top: y, Width: 80, Height: 20 }] });
-  const resp = { ParsedResults: [{ TextOverlay: { Lines: [line('全场', 10, 10), line('包邮', 12, 34), line('满减', 10, 200)] } }] };
-  const blocks = TBT.parseOcrSpace(resp);
-  assert.equal(blocks.length, 2);
-  assert.equal(blocks[0].text, '全场包邮');
-  assert.equal(blocks[1].text, '满减');
-  assert.throws(() => TBT.parseOcrSpace({ IsErroredOnProcessing: true, ErrorMessage: ['quota'] }), /quota/);
-});
-
 test('translateTexts: glossary + batch endpoint + per-string fallback', async () => {
   const calls = [];
   global.fetch = async (url, opts) => {
@@ -116,22 +85,55 @@ test('translateTexts: glossary + batch endpoint + per-string fallback', async ()
   delete global.fetch;
 });
 
-test('translateTexts with Google Cloud key uses v2 API', async () => {
-  global.fetch = async (url, opts) => {
-    assert.match(url, /translation\.googleapis\.com\/language\/translate\/v2\?key=KEY/);
-    const body = JSON.parse(opts.body);
-    assert.equal(body.target, 'ko');
-    assert.equal(body.source, undefined);
-    return { ok: true, status: 200, text: async () => JSON.stringify({ data: { translations: body.q.map((q) => ({ translatedText: 'C:' + q })) } }) };
-  };
-  const r = await TBT.translateTexts(['连衣裙'], 'auto', 'ko', Object.assign({}, TBT.DEFAULTS, { engine: 'google-cloud', cloudKey: 'KEY' }));
-  assert.deepEqual(r, ['C:连衣裙']);
-  delete global.fetch;
+test('mergeLines: paragraph lines merge, separate slogans do not', () => {
+  const L = (text, x, y, w, h) => ({ text, box: { x, y, w, h } });
+  // wrapped sentence: same size, left aligned, tight spacing
+  const para = TBT.mergeLines([L('本店所有商品均为', 40, 100, 400, 30), L('正品现货当天发出', 40, 136, 380, 30)]);
+  assert.equal(para.length, 1);
+  assert.equal(para[0].text, '本店所有商品均为正品现货当天发出');
+  // spec list lines ("label：value") and lines that end early are separate items
+  const spec = TBT.mergeLines([L('品牌：花间集', 37, 174, 211, 45), L('面料成分：棉95%氨纶5%', 38, 232, 403, 39), L('适用季节：春秋', 35, 284, 248, 45)]);
+  assert.equal(spec.length, 3);
+  assert.equal(TBT.mergeLines([L('全场满299元', 40, 100, 200, 30), L('包邮到家送运费险', 40, 136, 380, 30)]).length, 2);
+  // headline + smaller subline, or two slogans spaced apart: kept separate
+  assert.equal(TBT.mergeLines([L('精选优质面料', 56, 1311, 343, 64), L('亲肤柔软', 56, 1397, 170, 51)]).length, 2);
+  assert.equal(TBT.mergeLines([L('纯棉面料 透气舒适', 37, 279, 335, 45), L('七天无理由退換', 40, 347, 254, 42)]).length, 2);
+  // vertical lines never merge
+  assert.equal(TBT.mergeLines([{ text: '新品', box: { x: 650, y: 100, w: 60, h: 120 }, vertical: true },
+    { text: '上市', box: { x: 650, y: 225, w: 60, h: 120 }, vertical: true }]).length, 2);
 });
 
-test('HTTP errors surface API messages', async () => {
-  global.fetch = async () => ({ ok: false, status: 403, text: async () => JSON.stringify({ error: { message: 'API key not valid' } }) });
-  await assert.rejects(TBT.ocr('AAAA', Object.assign({}, TBT.DEFAULTS, { cloudKey: 'X' })), /403: API key not valid/);
-  await assert.rejects(TBT.ocr('AAAA', TBT.DEFAULTS), /API 키/);
+test('buildBlocks keeps only Chinese blocks', () => {
+  const b = TBT.buildBlocks([{ text: '•', box: { x: 0, y: 0, w: 9, h: 9 } }, { text: 'XL', box: { x: 0, y: 50, w: 20, h: 12 } },
+    { text: '包邮', box: { x: 0, y: 100, w: 40, h: 20 } }]);
+  assert.deepEqual(b.map((x) => x.text), ['包邮']);
+});
+
+test('auto engine falls back to Microsoft (keyless) when Google fails', async () => {
+  const seen = [];
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '');
+  const token = b64({ alg: 'none' }) + '.' + b64({ exp: Math.floor(Date.now() / 1000) + 600 }) + '.sig';
+  global.fetch = async (url, opts) => {
+    seen.push(url.split('?')[0]);
+    if (url.includes('translate.googleapis.com')) return { ok: false, status: 429, text: async () => 'Too Many Requests' };
+    if (url === 'https://edge.microsoft.com/translate/auth') return { ok: true, status: 200, text: async () => token };
+    if (url.startsWith('https://api-edge.cognitive.microsofttranslator.com/translate')) {
+      assert.equal(opts.headers.Authorization, 'Bearer ' + token);
+      assert.match(url, /to=ko/); assert.doesNotMatch(url, /from=/);
+      return { ok: true, status: 200, text: async () => JSON.stringify(JSON.parse(opts.body).map((x) => ({ translations: [{ text: 'MS:' + x.Text, to: 'ko' }] }))) };
+    }
+    throw new Error('unexpected ' + url);
+  };
+  assert.deepEqual(await TBT.translateTexts(['连衣裙', '女装'], 'auto', 'ko', TBT.DEFAULTS), ['MS:连衣裙', 'MS:女装']);
+  // Google is now skipped for a while; the token is reused.
+  seen.length = 0;
+  assert.deepEqual(await TBT.translateTexts(['外套'], 'auto', 'ko', TBT.DEFAULTS), ['MS:外套']);
+  assert.deepEqual(seen, ['https://api-edge.cognitive.microsofttranslator.com/translate']);
+  // Korean -> Chinese maps to zh-Hans for Microsoft
+  global.fetch = async (url, opts) => {
+    if (url.startsWith('https://api-edge')) { assert.match(url, /to=zh-Hans&from=ko/); return { ok: true, status: 200, text: async () => JSON.stringify([{ translations: [{ text: '连衣裙' }] }]) }; }
+    throw new Error('unexpected ' + url);
+  };
+  assert.deepEqual(await TBT.translateTexts(['원피스'], 'ko', 'zh-CN', { engine: 'microsoft' }), ['连衣裙']);
   delete global.fetch;
 });
