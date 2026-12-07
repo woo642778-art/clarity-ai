@@ -41,6 +41,19 @@
   for(const part of p.parts){if(!part.node)continue;const a=part.start,b=part.start+part.len;if(!sN&&start<b){sN=part.node;sO=Math.max(0,start-a);}if(end<=b){eN=part.node;eO=Math.max(0,end-a);break;}eN=part.node;eO=part.len;}
   if(!sN||!eN)return null;try{r.setStart(sN,Math.min(sO,sN.nodeValue.length));r.setEnd(eN,Math.min(eO,eN.nodeValue.length));return r;}catch{return null;}}
  const DIALOG=/^\s*["“'‘「『(（]/;
+ /* 5.23.0: text the page holds but does not expose (a declarative shadow DOM template, server-written text hidden from
+    scripts) can still be in the page's own HTML. The chapter page is fetched again from the same site (same address, the
+    reader's own cookies) and the largest block of Korean text found there is read, without highlighting. */
+ let fetched=null;
+ async function fromHtml(){if(fetched)return fetched;try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),8000);const r=await fetch(location.href,{credentials:'include',signal:ctl.signal});clearTimeout(t);if(!r.ok)return null;
+   const doc=new DOMParser().parseFromString(await r.text(),'text/html');const roots=[doc.body,...[...doc.querySelectorAll('template')].map(x=>x.content)].filter(Boolean);
+   // Score each block by the Korean text in its own paragraphs (text nodes and leaf blocks right under it), so the paragraph container wins over the page wrapper.
+   const KO=t=>((t||'').match(/[가-힣]/g)||[]).length,SKIP='script,style,noscript,nav,header,footer,[id*="comment" i],[class*="comment" i]';
+   const own=e=>{let k=0,n=0;for(const c of e.childNodes){if(c.nodeType===3)k+=KO(c.nodeValue);else if(c.nodeType===1&&!/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(c.tagName)&&!c.querySelector('div,p,section,article,table,ul,ol,li')){const x=KO(c.textContent);k+=x;if(x)n++;}}return n>=3||k>=800?k:0;};
+   let best=null,bs=0;for(const rt of roots){for(const e of [rt,...rt.querySelectorAll('div,article,section,main,td,pre,p,span,font')]){if(e.closest&&e.closest(SKIP))continue;const k=own(e);if(k>bs){bs=k;best=e;}}}
+   if(!best||bs<800)return null;const paras=[];const walk=n=>{for(const c of n.childNodes){if(c.nodeType===3){const t=c.nodeValue.replace(/\s+/g,' ').trim();if(t)paras.push(t);}else if(c.nodeType===1&&!/^(SCRIPT|STYLE|NOSCRIPT)$/.test(c.tagName)){if(c.tagName==='BR')continue;if(/^(P|DIV|LI|H\d|BLOCKQUOTE)$/.test(c.tagName)&&c.children.length===0){const t=(c.textContent||'').replace(/\s+/g,' ').trim();if(t)paras.push(t);}else walk(c);}}};walk(best);
+   fetched=paras.length?paras:null;return fetched;}catch{return null;}}
+ function buildFrom(paras){segs=[];paras.forEach((t,pi)=>{const ss=sentences(t);ss.forEach((s,si)=>{const text=t.slice(s.start,s.end).replace(/\s+/g,' ').trim();if(text)segs.push({text,dialog:DIALOG.test(text)||DIALOG.test(t),para:pi,paraEnd:si===ss.length-1,range:null,block:null});});});return segs.length>0;}
  function build(){box=globalThis.ClarityNovel521?.box?.()||null;if(!box)return false;const paras=collect(box);segs=[];
   paras.forEach((p,pi)=>{const ss=sentences(p.text);ss.forEach((s,si)=>{const text=p.text.slice(s.start,s.end).replace(/\s+/g,' ').trim();if(!text)return;
    segs.push({text,dialog:DIALOG.test(text)||DIALOG.test(p.text),para:pi,paraEnd:si===ss.length-1,range:rangeFor(p,s.start,s.end),block:p.block});});});
@@ -56,7 +69,7 @@
  synth.addEventListener?.('voiceschanged',loadVoices);
 
  /* ---------------- speaking ---------------- */
- function speak(i,fromTap){if(!segs.length&&!build()){toast('이 페이지에서 읽을 본문을 찾지 못했습니다');return;}idx=clamp(i,0,segs.length-1);const s=segs[idx],my=++tok;playing=true;
+ function speak(i,fromTap){if(!segs.length&&!build()&&!(fetched&&buildFrom(fetched))){toast('이 페이지에서 읽을 본문을 찾지 못했습니다');return;}idx=clamp(i,0,segs.length-1);const s=segs[idx],my=++tok;playing=true;
   const u=new SpeechSynthesisUtterance(say(s.text));const v=voice();u.lang=v?.lang||'ko-KR';if(v)u.voice=v;u.rate=clamp(prefs.rate,.5,2);u.pitch=clamp(prefs.pitch+(s.dialog?prefs.dlg:0),.1,2);u.volume=1;
   u.onstart=()=>{if(my===tok){startedAt=Date.now();$('.prompt')&&($('.prompt').hidden=true);}};
   u.onend=()=>{if(my!==tok||!playing)return;savePos();if(sleepAt&&Date.now()>=sleepAt){pause();toast('수면 타이머로 멈췄습니다');return;}
@@ -154,7 +167,7 @@
  function paint(){if(!root)return;$('.play').innerHTML=playing?svg('pause'):svg('play');$('.play').setAttribute('aria-label',playing?'일시 정지':'재생');$('.pos').textContent=segs.length?`${idx+1} / ${segs.length} 문장`:'';$('.now').textContent=segs[idx]?.text||'';}
  function showPrompt(text){if(!root)return;$('.go').textContent=text;$('.prompt').hidden=false;}
  let toastT=0;function toast(t){if(!root){mount();}const el=$('.toast');el.textContent=t;el.style.opacity='1';clearTimeout(toastT);toastT=setTimeout(()=>el.style.opacity='0',2200);}
- async function open(userTap){await loadPrefs();loadVoices();if(!build()){const fresh=!host;mount();if(fresh)$('.bar').hidden=true;toast('이 페이지에서 읽을 소설 본문을 찾지 못했습니다');if(fresh)setTimeout(()=>{if($('.bar')?.hidden)close();},2600);return {ok:false,reason:'no-text'};}
+ async function open(userTap){await loadPrefs();loadVoices();let ok=build();if(!ok){const p=await fromHtml();if(p)ok=buildFrom(p);}if(!ok){const fresh=!host;mount();if(fresh)$('.bar').hidden=true;toast('이 페이지에서 읽을 소설 본문을 찾지 못했습니다');if(fresh)setTimeout(()=>{if($('.bar')?.hidden)close();},2600);return {ok:false,reason:'no-text'};}
   mount();idx=await loadPos();paint();highlight(true);
   if(idx>0)showPrompt(`${idx+1}번째 문장부터 이어서 듣기`);else if(userTap)speak(0,true);else showPrompt('듣기 시작');return {ok:true,count:segs.length,from:idx};}
  function close(){pause();host?.remove();host=root=null;}
