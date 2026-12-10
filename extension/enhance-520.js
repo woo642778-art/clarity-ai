@@ -244,8 +244,8 @@ var ClarityEnhance52 = globalThis.ClarityEnhance52 || (() => {
     const out = document.createElement('canvas'); out.width = W; out.height = H;
     if (typeof glc.transferToImageBitmap === 'function') {
       const bmp = glc.transferToImageBitmap();
-      const br = out.getContext('bitmaprenderer');
-      if (br) { br.transferFromImageBitmap(bmp); stats.present = 'transfer'; return out; }
+      /* 5.26.1: copied into a plain 2D canvas instead of handed to a 'bitmaprenderer' canvas: its pixels can then be checked
+         (a blank black or white result is never shown, see flat526 in engine-400.js) and WebKit has no second way to show it. */
       out.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); stats.present = 'bitmap copy'; return out;
     }
     out.getContext('2d').drawImage(glc, 0, 0); stats.present = 'copy';
