@@ -1,9 +1,9 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.24.0';
+const BUILD='5.25.0';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
-const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,quiet596:false,...ALWAYS};
+const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,quiet596:false,autoNext525:true,...ALWAYS};
 const MODES={'uhd-live':'가장 빠르게 4K로 표시합니다. 빠르게 넘겨 볼 때 좋습니다.',uhd:'스크롤을 따라가며 4K로 표시합니다. 대부분의 경우 이 설정이 좋습니다.','uhd-detail':'선과 글자를 가장 정밀하게 복원합니다. 처리가 조금 느립니다.'};
 // Modes removed from the panel in 5.10.0 map to the nearest remaining one.
 const LEGACY={fast:'uhd-live',ai:'uhd',strong:'uhd'};
@@ -15,7 +15,7 @@ async function save(){try{await ClarityAPI.set({settings:{...settings,...ALWAYS}
 
 function render(){
  const on=settings.enabled;
- $('enabled').checked=on;$('upscale').checked=!!settings.upscale;$('instant513').checked=!!settings.instant513;$('quiet596').checked=!!settings.quiet596;$('quiet596').disabled=!on;
+ $('enabled').checked=on;$('upscale').checked=!!settings.upscale;$('instant513').checked=!!settings.instant513;$('quiet596').checked=!!settings.quiet596;$('quiet596').disabled=!on;$('autoNext525').checked=settings.autoNext525!==false;$('autoNext525').disabled=!on;
  $('upscale').disabled=!on;
  document.querySelectorAll('[name=mode]').forEach(r=>{r.checked=r.value===settings.mode;r.disabled=!on||!settings.upscale;});
  $('modeHelp').textContent=settings.upscale?MODES[settings.mode]||'':'화질 개선이 꺼져 있습니다. 원본 그대로 표시합니다.';
@@ -101,7 +101,7 @@ async function act(fn){try{await fn();}catch(e){note(e.message);}}
   if(stored.mode!==settings.mode||stored.adblock===false||stored.popupGuard===false||stored.webtoonGuard===false)save();
  }catch{}
  render();
- for(const k of ['enabled','upscale','instant513','quiet596'])$(k).onchange=()=>{settings[k]=$(k).checked;render();save();status();};
+ for(const k of ['enabled','upscale','instant513','quiet596','autoNext525'])$(k).onchange=()=>{settings[k]=$(k).checked;render();save();status();};
  document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{settings.mode=r.value;render();save();});
  $('reloadMain').onclick=$('reloadTab').onclick=reload;
  $('retry').onclick=async()=>{try{await handshake();await ClarityAPI.tabMessage(tab.id,{type:'clarity40-retry'});}catch{try{await ClarityAPI.inject(tab.id);}catch(e){$('diag').textContent=e.message;}}await status();};
