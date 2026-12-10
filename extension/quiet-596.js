@@ -228,7 +228,7 @@
  /* 5.18.0: 문제 해결 > 조용한 화면 진단 */
  api.runtime?.onMessage?.addListener((m,sn,reply)=>{if(m?.type!=='clarity518-quiet-diag')return;const run=async()=>{const st=(await store('get',['settings']))?.settings||{};const {loaded,all}=chapterImages();
    const imgs=[...document.images].filter(i=>!i.closest('[data-cq-host]'));const desc=i=>{const r=i.getBoundingClientRect();const data=[...i.attributes].filter(a=>/^data-/.test(a.name)).map(a=>a.name+(looksImg(a.value)?'=img':'')).slice(0,3).join(',');return `${Math.round(r.width)}x${Math.round(r.height)} nat ${i.naturalWidth}x${i.naturalHeight} src=${(i.getAttribute('src')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,40)}${data?' ['+data+']':''}`;};
-   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.25.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
+   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.26.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
     `상태: 실행=${on} · 모드=${mode||'-'}${document.documentElement.classList.contains('clarity-quiet-text')?' (글)':''} · 재시도=${tries}/${late}`,`소설 본문: ${(()=>{const n=novelBox();return n?`${n.opaque?'글자를 읽을 수 없는 본문 영역':n.chars+'/'+n.all+'자'} (${n.box.tagName.toLowerCase()}${n.box.id?'#'+n.box.id:''}${typeof n.box.className==='string'&&n.box.className.trim()?'.'+n.box.className.trim().split(/\s+/)[0]:''})`:(()=>{let all=0;const tot=new Map();const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let x=tw.nextNode();x;x=tw.nextNode()){const len=x.textContent.replace(/\s+/g,'').length;if(len<2)continue;all+=len;const pe=x.parentElement;if(pe)tot.set(pe,(tot.get(pe)||0)+len);}const top=[...tot.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,v])=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/)[0]:'')+' '+v);return `찾지 못함 (전체 글자 ${all}, 글이 많은 곳: ${top.join(' / ')})`;})();})()}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
     ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];
    /* 5.18.1: pictures that are not <img> (canvas, background images, frames), the biggest picture containers, and the comments */
@@ -272,7 +272,7 @@
    const nv=novelBox();if(nv)return pageEnd||nv.box.getBoundingClientRect().bottom<=innerHeight+2;return false;}
   function close(){clearInterval(timer);timer=0;host?.remove();host=null;}
   function go(){const el=nextEl();close();if(!el)return;stopAuto(true);try{sessionStorage.setItem('clarity525.next',String(Date.now()));}catch{}const h=el.getAttribute('href')||'';if(el.tagName==='A'&&h&&!/^(#|javascript:)/i.test(h))location.assign(new URL(h,location.href).href);else el.click();}
-  function show(){if(host||!enabled)return false;const el=nextEl();if(!el)return false;if(globalThis.ClarityTTS521?.state?.().playing)return false;
+  function show(){if(host||!enabled||document.hidden)return false;const el=nextEl();if(!el)return false;if(globalThis.ClarityTTS521?.state?.().playing)return false;
    host=document.createElement('div');host.setAttribute('data-cq-host','');host.style.cssText='all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2147483647;pointer-events:none';
    const sh=host.attachShadow({mode:'open'});sh.innerHTML=`<style>:host{all:initial}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
     .c{pointer-events:auto;margin:0 auto calc(18px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 32px));border-radius:22px;padding:16px 16px 14px;color:#f2f2f2;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;
@@ -287,11 +287,14 @@
    shownY=scrollY;const t0=performance.now(),D=3000;timer=setInterval(()=>{if(!host)return;const k=Math.min(1,(performance.now()-t0)/D);sh.querySelector('.bar b').style.width=(k*100)+'%';sh.querySelector('.n').textContent=String(Math.max(1,Math.ceil((D-(performance.now()-t0))/1000)));if(k>=1)go();},100);return true;}
   globalThis.__clarityAutoNext525=()=>enabled&&atEnd()&&show();
   // Only the reader's own scrolling counts (touch, wheel, keys), so a restored reading position at the end never jumps on its own.
+  /* 5.26.0: the countdown never runs on while the tab or the app is in the background. */
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&host)close();});
   let gestureAt=-1e9;for(const ev of ['touchmove','wheel','keydown'])addEventListener(ev,()=>{gestureAt=performance.now();},{passive:true,capture:true});
   // The last picture may still be swapping to its sharper copy when the reader arrives: look again for a few seconds.
   function check(n){checkT=0;if(host||!enabled||dismissY>=0||performance.now()-born<1500||scrollY<innerHeight*.5||performance.now()-downAt>5000)return;if(atEnd()){show();return;}if(n<10)checkT=setTimeout(()=>check(n+1),400);}
   addEventListener('scroll',()=>{const y=scrollY;if(y>lastY+2&&performance.now()-gestureAt<800)downAt=performance.now();lastY=y;
-   if(host){if(y<shownY-120)close();return;}if(dismissY>=0){if(y<dismissY-innerHeight)dismissY=-1;else return;}
+   /* 5.26.0: going on down well past the last picture means the reader is reading what is below it (comments, ratings): stop the countdown there. */
+   if(host){if(y<shownY-120)close();else if(y>shownY+innerHeight*.35){dismissY=y;close();}return;}if(dismissY>=0){if(y<dismissY-innerHeight)dismissY=-1;else return;}
    if(!enabled)return;clearTimeout(checkT);checkT=setTimeout(()=>check(0),250);},{passive:true});
  })();
  /* 5.21.0: for the read-aloud player (tts-521.js): the novel text block and the site's own next-chapter link */

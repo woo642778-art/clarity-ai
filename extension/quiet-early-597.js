@@ -30,12 +30,15 @@
  if(!/^https?:$/.test(location.protocol))return;
  const webtoon=/(?:^|\.)(?:blacktoon|newtoki|manatoki|booktoki|toonkor|marumaru|copytoon|toonsarang|funbe|wfwf|jmana|toki\d+(?=\.)|webtoon|webtoons|toontoki|toonily|mangatoon|mangakakalot|manganato|mangafire|mangareader|novel|munpia|joara|novelpia)[a-z0-9-]*\./i.test(location.hostname)||/\/(?:webtoon|webtoons|manga|manhwa|comic|comics|novel|novels)(?:\/|$)/i.test(location.pathname);
  let L={};try{L=JSON.parse(localStorage.getItem('clarity525.ads')||'{}')||{};}catch{}
+ /* 5.26.0: lists from 5.25.0 (which could hold a non-banner picture) and lists not refreshed for 30 days are not used. */
+ if(L.v!==2||!(Date.now()-(+L.t||0)<30*864e5))L={};
+ const off=`a[href^="http"]:not([href*="//${String(location.host).replace(/["\\]/g,'\\$&')}"])`;
  const q=v=>String(v).replace(/["\\]/g,'\\$&');const sel=[];
- for(const h of (Array.isArray(L.h)?L.h:[]).slice(0,80))if(/^[a-z0-9.-]+(:\d+)?$/i.test(h))sel.push(`a[href*="//${q(h)}"]`);
+ for(const h of (Array.isArray(L.h)?L.h:[]).slice(0,80))if(typeof h==='string'&&/^[\p{L}\p{N}.-]+(:\d+)?$/u.test(h))sel.push(`a[href*="//${q(h)}"]`);
  for(const x of (Array.isArray(L.s)?L.s:[]).slice(0,80))if(typeof x==='string'&&x.length<300)sel.push(`img[src="${q(x)}"]`);
- if(webtoon){for(const w of ['벳','카지노','토토','슬롯','바카라','홀덤','배팅','베팅'])sel.push(`a[href^="http"] img[alt*="${w}"]`);
-  for(const w of ['casino','/bet','bet-','betman','toto','baccarat','slot','holdem'])sel.push(`a[href^="http"] img[src*="${w}" i]`);
-  sel.push('a[href*="agentCode=" i]','a[href*="?ref=" i][target=_blank] img[src*="banner" i]');}
+ if(webtoon){for(const w of ['벳','카지노','토토','슬롯','바카라','홀덤','배팅','베팅'])sel.push(`${off} img[alt*="${w}"]`);
+  for(const w of ['casino','/bet','bet-','betman','toto','baccarat','slot','holdem'])sel.push(`${off} img[src*="${w}" i]`);
+  sel.push(`${off}[href*="agentCode=" i]`,`${off}[href*="?ref=" i][target=_blank] img[src*="banner" i]`);}
  if(!sel.length)return;
  const st=document.createElement('style');st.id='clarity525-ads';st.textContent=sel.join(',\n')+'{display:none!important}';
  const put=()=>{const r=document.head||document.documentElement;if(!r)return false;if(!st.isConnected)r.append(st);return true;};
