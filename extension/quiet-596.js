@@ -11,7 +11,7 @@
 
  async function wanted(){const v=(await store('get',['settings','clarityRisky570']))||{};if(v.settings?.quiet596!==true||v.settings?.enabled===false)return false;
   const G=globalThis.ClarityGuard;const site=G?.webtoon?.(new URL(location.href))||R.reader(location.href)||!!v.clarityRisky570?.[location.hostname];return !!site;}
- function comicImages(){return [...document.images].filter(i=>{if(i.closest('[data-cq-host],[data-clarity-layer]'))return false;const r=i.getBoundingClientRect(),w=i.naturalWidth||r.width,h=i.naturalHeight||r.height;return r.width>=innerWidth*.55&&w>0&&h/w>=.9;});}
+ function comicImages(){return [...document.images].filter(i=>{if(i.closest('[data-cq-host],[data-clarity-layer]'))return false;const r=i.getBoundingClientRect(),w=i.naturalWidth||r.width,h=i.naturalHeight||r.height;/* 5.24.0: a banner drawn 390x90 from a tall file is not a comic picture: the drawn shape counts too */return r.width>=innerWidth*.55&&w>0&&h/w>=.9&&!(r.height>0&&r.height/r.width<.9);});}
  /* 5.18.0: sites such as toki load the chapter's pictures only as the reader scrolls. Until then the pictures below are empty
     <img> elements whose real address sits in a data- attribute (or a loading gif). They count as chapter pictures when they sit
     next to a loaded comic picture, so the chapter is recognised before it has loaded, and the kept container covers all of them. */
@@ -222,7 +222,7 @@
  let tries=0;const tick=()=>{if(on||tries++>14){uncover();return;}start().then(()=>{if(!on&&tries<99)setTimeout(tick,document.getElementById('cq-early')?150:500);});};
  api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const n=c.settings.newValue?.quiet596===true;if(!n){flag(false);uncover();}if(!n&&on)off();else if(n&&!on){tries=0;tick();}}});
  /* 5.10.0: sites that change pages without loading a new document (logo, 목록) are followed by watching the address */
- let href=location.href;setInterval(()=>{if(location.href===href)return;href=location.href;if(on)off();if(localStorage.getItem('clarity597.quiet')==='1'&&!document.getElementById('cq-early')){const st=document.createElement('style');st.id='cq-early';st.textContent='html{background:#08080a!important}body{opacity:0!important}';(document.head||document.documentElement).append(st);setTimeout(()=>st.remove(),3000);}tries=0;setTimeout(tick,120);},250);addEventListener('popstate',()=>{});
+ let href=location.href;setInterval(()=>{if(location.href===href)return;href=location.href;if(on)off();if(localStorage.getItem('clarity597.quiet')==='1'&&!document.getElementById('cq-early')){const st=document.createElement('style');st.id='cq-early';st.textContent='html{background:#08080a!important}body{opacity:0!important}';(document.head||document.documentElement).append(st);setTimeout(()=>st.remove(),1800);}tries=0;setTimeout(tick,120);},250);addEventListener('popstate',()=>{});
  let late=0,lateT=0;const again=()=>{if(on||tries===99||late>=24)return;clearTimeout(lateT);lateT=setTimeout(()=>{late++;start();},300);};
  addEventListener('scroll',again,{passive:true});addEventListener('load',again);
  /* 5.18.0: 문제 해결 > 조용한 화면 진단 */

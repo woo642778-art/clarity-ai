@@ -19,6 +19,7 @@
  if(localStorage.getItem('clarity597.quiet')!=='1')return;
  const st=document.createElement('style');st.id='cq-early';st.textContent='html{background:#08080a!important}body{opacity:0!important}';
  const put=()=>{const r=document.head||document.documentElement;if(!r)return false;if(!st.isConnected)r.append(st);return true;};
- if(!put()){const mo=new MutationObserver(()=>{if(put())mo.disconnect();});mo.observe(document,{childList:true,subtree:true});setTimeout(()=>mo.disconnect(),3000);}
- setTimeout(()=>st.remove(),3000);
+ if(!put()){const mo=new MutationObserver(()=>{if(put())mo.disconnect();});mo.observe(document,{childList:true,subtree:true});setTimeout(()=>mo.disconnect(),1800);}
+ // 5.24.0: 1.8 s at most (was 3 s), so a page that turns out not to be a chapter is never dark for long
+ setTimeout(()=>st.remove(),1800);
 }catch{}})();
