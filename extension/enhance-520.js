@@ -185,12 +185,12 @@ var ClarityEnhance52 = globalThis.ClarityEnhance52 || (() => {
     deband: 'uniform float thr,amt,radius;void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=at(p);float a=hash(vec2(p))*6.2831853;float r=radius*(.5+.5*hash(vec2(p)+17.));vec3 s=c;' +
       'for(int k=0;k<4;k++){float ang=a+float(k)*1.5707963;vec3 q=at(p+ivec2(round(vec2(cos(ang),sin(ang))*r)));if(any(greaterThan(abs(q-c),vec3(thr)))){frag=vec4(c,1.);return;}s+=q;}frag=vec4(mix(c,s/5.,amt),1.);}',
     // Line recovery: anti-alias along the edge tangent (structure from Sobel), clamped unsharp across, thin dark strokes kept dense.
-    line: 'uniform float amt;void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=at(p);float l[9];vec3 mn=vec3(1.),mx=vec3(0.),bl=vec3(0.);int k=0;' +
+    line: 'uniform float amt,kick,darken;void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=at(p);float l[9];vec3 mn=vec3(1.),mx=vec3(0.),bl=vec3(0.);int k=0;' +
       'for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec3 q=at(p+ivec2(i,j));l[k]=luma(q);mn=min(mn,q);mx=max(mx,q);bl+=q;k++;}bl/=9.;' +
       'float gx=(l[2]+2.*l[5]+l[8])-(l[0]+2.*l[3]+l[6]);float gy=(l[6]+2.*l[7]+l[8])-(l[0]+2.*l[1]+l[2]);float g=length(vec2(gx,gy));if(g<.06||amt<=0.){frag=vec4(c,1.);return;}' +
       'vec2 t=normalize(vec2(-gy,gx));vec2 px=1./vec2(size);vec2 uv=(vec2(p)+.5)*px;vec3 along=(2.*c+texture(src,uv+t*px).rgb+texture(src,uv-t*px).rgb+.5*(texture(src,uv+2.*t*px).rgb+texture(src,uv-2.*t*px).rgb))/5.;' +
-      'float coh=smoothstep(.06,.45,g);vec3 o=mix(c,along,amt*.75*coh);o=o+(o-bl)*amt*1.1*coh;float lo=luma(o),mid=(luma(mn)+luma(mx))*.5,span=luma(mx)-luma(mn);' +
-      'if(lo<mid&&span>.22)o*=1.-amt*.12*clamp((mid-lo)/span,0.,1.);frag=vec4(clamp(o,mn,mx),1.);}',
+      'float coh=smoothstep(.06,.45,g);vec3 o=mix(c,along,amt*.75*coh);o=o+(o-bl)*amt*kick*coh;float lo=luma(o),mid=(luma(mn)+luma(mx))*.5,span=luma(mx)-luma(mn);' +
+      'if(lo<mid&&span>.22)o*=1.-amt*darken*clamp((mid-lo)/span,0.,1.);frag=vec4(clamp(o,mn,mx),1.);}',
     // Text recovery: inside bright, low-saturation bubble neighbourhoods with dark strokes, sharpen the glyph contour by a local S-curve.
     text: 'uniform float amt;uniform int R;void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec3 c=at(p);if(amt<=0.){frag=vec4(c,1.);return;}float mn=1.,mx=0.,mu=0.,ch=0.;' +
       'for(int j=-3;j<=3;j++)for(int i=-3;i<=3;i++){vec3 q=at(p+ivec2(i,j)*R);float lq=luma(q);mn=min(mn,lq);mx=max(mx,lq);mu+=lq;ch+=max(q.r,max(q.g,q.b))-min(q.r,min(q.g,q.b));}mu/=49.;ch/=49.;' +
@@ -347,7 +347,8 @@ var ClarityEnhance52 = globalThis.ClarityEnhance52 || (() => {
     p = p || { line: 0, text: 0, hdr: 0, shadow: 0, vibrance: 0, skyBoost: 0, skinProtect: 0 };
     if (!context()) return false;
     const W = canvas.width, H = canvas.height, passes = [];
-    if (p.line > 0.05) passes.push({ name: 'line', set: pr => gl.uniform1f(pr.u('amt'), p.line) });
+    /* 5.32.0: how hard edges are pushed (kick) and lines darkened (darken) comes from 설정 > 선명도; 5.31.0 used 1.1 and .12 */
+    if (p.line > 0.05) passes.push({ name: 'line', set: pr => { gl.uniform1f(pr.u('amt'), p.line); gl.uniform1f(pr.u('kick'), opt.kick ?? 1.1); gl.uniform1f(pr.u('darken'), opt.darken ?? 0.12); } });
     if (p.text > 0.05) passes.push({ name: 'text', set: pr => { gl.uniform1f(pr.u('amt'), clamp(p.text)); gl.uniform1i(pr.u('R'), Math.max(1, Math.round(scale))); } });
     const st = studio && studio.enabled ? studio : null;
     const cube = st && st.cube && st.cube.n >= 2 && st.cube.data ? st.cube : (opt.bake && opt.bake.n >= 2 && opt.bake.bytes ? opt.bake : null);

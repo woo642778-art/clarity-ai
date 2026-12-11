@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.31.0';
+const BUILD='5.32.0';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
 const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,quiet596:false,quietNewtoki527:true,autoNext525:true,...ALWAYS};
@@ -11,13 +11,14 @@ let settings={...defaults},tab,busy=false,noteUntil=0,connected=false,healTried=
 
 function storageCall(method,arg){return new Promise((resolve,reject)=>{const api=globalThis.browser||globalThis.chrome,t=setTimeout(()=>reject(Error('설정 응답 없음')),3000);const done=v=>{clearTimeout(t);const e=api.runtime?.lastError;e?reject(Error(e.message)):resolve(v);};try{const r=globalThis.browser?api.storage.local[method](arg):api.storage.local[method](arg,done);if(r?.then)r.then(done,e=>{clearTimeout(t);reject(e);});else if(r!==undefined)done(r);}catch(e){clearTimeout(t);reject(e);}});}
 function note(text){noteUntil=Date.now()+5000;$('message').textContent=text;}
-async function save(){/* 5.31.0: keep the 유리 투명도 slider's value (glass-530.js saves it on its own) */const gl=document.getElementById('glass530');if(gl)settings.glass530=+gl.value;try{await ClarityAPI.set({settings:{...settings,...ALWAYS}});}catch(e){note('설정 저장 실패: '+e.message);}}
+async function save(){/* 5.32.0: keep the 유리 투명도 slider's value (glass-530.js saves it on its own) */const gl=document.getElementById('glass530');if(gl)settings.glass530=+gl.value;try{await ClarityAPI.set({settings:{...settings,...ALWAYS}});}catch(e){note('설정 저장 실패: '+e.message);}}
 
 function render(){
  const on=settings.enabled;
  $('enabled').checked=on;$('upscale').checked=!!settings.upscale;$('instant513').checked=!!settings.instant513;$('quiet596').checked=!!settings.quiet596;$('quiet596').disabled=!on;$('quietNewtoki527').checked=settings.quietNewtoki527!==false;$('quietNewtoki527').disabled=!on;$('autoNext525').checked=settings.autoNext525!==false;$('autoNext525').disabled=!on;
  $('upscale').disabled=!on;
  document.querySelectorAll('[name=mode]').forEach(r=>{r.checked=r.value===settings.mode;r.disabled=!on||!settings.upscale;});
+ /* 5.32.0: 선명도 */const tune=['natural','clear','strong'].includes(settings.tune532)?settings.tune532:'natural';document.querySelectorAll('[name=tune]').forEach(r=>{r.checked=r.value===tune;r.disabled=!on||!settings.upscale;});{const th=document.getElementById('tuneHelp');if(th)th.textContent={natural:'원본 느낌을 살려 가볍게 선명하게 합니다.',clear:'선과 글자를 조금 더 또렷하게 합니다.',strong:'5.32.0까지의 강한 선명도와 대비입니다.'}[tune];}
  $('modeHelp').textContent=settings.upscale?MODES[settings.mode]||'':'화질 개선이 꺼져 있습니다. 원본 그대로 표시합니다.';
  $('recheckSR').disabled=!on||!settings.upscale;
  $('selectRegion').disabled=$('undoRepair').disabled=!on||!connected;
@@ -103,6 +104,7 @@ async function act(fn){try{await fn();}catch(e){note(e.message);}}
  render();
  for(const k of ['enabled','upscale','instant513','quiet596','quietNewtoki527','autoNext525'])$(k).onchange=()=>{settings[k]=$(k).checked;render();save();status();};
  document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{settings.mode=r.value;render();save();});
+ document.querySelectorAll('[name=tune]').forEach(r=>r.onchange=()=>{settings.tune532=r.value;render();save();});
  $('reloadMain').onclick=$('reloadTab').onclick=reload;
  $('retry').onclick=async()=>{try{await handshake();await ClarityAPI.tabMessage(tab.id,{type:'clarity40-retry'});}catch{try{await ClarityAPI.inject(tab.id);}catch(e){$('diag').textContent=e.message;}}await status();};
  $('selectRegion').onclick=()=>act(async()=>{const r=await ClarityAPI.tabMessage(tab.id,{type:'clarity40-select-region'},2500);if(!r?.ok)throw Error(r?.error||'선택을 시작하지 못했습니다.');window.close();});

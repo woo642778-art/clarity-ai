@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><meta content="light dark" name="color-scheme"/><title>Clarity 5.31.0</title><link href="panel-400.css" rel="stylesheet"/><link href="glass-530.css" rel="stylesheet"/><script src="glass-530.js"></script></head><body>
+<html lang="ko"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><meta content="light dark" name="color-scheme"/><title>Clarity 5.32.0</title><link href="panel-400.css" rel="stylesheet"/><link href="glass-530.css" rel="stylesheet"/><script src="glass-530.js"></script></head><body>
 <header class="top">
  <img alt="" class="logo" src="icons/128.png"/>
- <div class="title"><h1>Clarity <span class="version">5.31.0</span></h1><p id="host">현재 사이트</p></div>
+ <div class="title"><h1>Clarity <span class="version">5.32.0</span></h1><p id="host">현재 사이트</p></div>
  <label class="switch"><input aria-label="Clarity 켜기" id="enabled" type="checkbox"/><span></span></label>
 </header>
 <main>
@@ -21,6 +21,13 @@
    <label><input name="mode" type="radio" value="uhd-detail"/><span>정밀</span></label>
   </div>
   <p class="note" id="modeHelp">스크롤을 따라가며 4K로 표시합니다. 대부분의 경우 이 설정이 좋습니다.</p>
+  <div class="label tunelabel">선명도</div>
+  <div class="segment" role="radiogroup" aria-label="선명도">
+   <label><input name="tune" type="radio" value="natural"/><span>자연스럽게</span></label>
+   <label><input name="tune" type="radio" value="clear"/><span>또렷하게</span></label>
+   <label><input name="tune" type="radio" value="strong"/><span>강하게</span></label>
+  </div>
+  <p class="note" id="tuneHelp">원본 느낌을 살려 가볍게 선명하게 합니다.</p>
  </section>
 
  <section class="card">
