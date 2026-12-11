@@ -84,14 +84,29 @@
  function neutralTab(){}
 
  /* ---------------- chapter ---------------- */
- function chapter(){mode='chapter';const imgs=chapterImages().all;const nv=imgs.length?null:novelBox();const box=nv?nv.box:lca(imgs),isolate=box!==document.body&&box!==document.documentElement;if(isolate)document.documentElement.classList.add('clarity-quiet');if(nv)document.documentElement.classList.add('clarity-quiet-text');if(nv?.opaque)document.documentElement.classList.add('clarity-quiet-opaque');
-  if(isolate){for(let n=box.parentElement;n&&n!==document.documentElement;n=n.parentElement)n.setAttribute('data-cq-path','');box.setAttribute('data-cq-root','');}
+ /* 5.27.0: the site's rating and comment blocks that follow the chapter are kept, under the last picture, so the quiet view can be
+    read to the end and the comments are still there. Found before anything is hidden; menus, headers, footers and fixed bars are not. */
+ function extras527(box){const out=[];const after=e=>!!(box.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)&&!box.contains(e)&&!e.contains(box);
+  const bad=e=>!!e.closest('header,nav,footer,[data-cq-host],[data-clarity-layer],[role=navigation]')||['fixed','sticky'].includes(getComputedStyle(e).position);
+  try{const ROOT='#bo_vc,#viewcomment,#comment,#comments,#cmt,#reply,[id*="comment" i],[class*="comment" i],[id*="cmt" i],[class*="cmt" i],[class*="reply-list" i],[class*="reply_list" i]';
+   const cs=[...document.querySelectorAll(ROOT)].filter(e=>after(e)&&!bad(e)&&!/^(?:FORM|TEXTAREA|INPUT|BUTTON|A|SPAN|I|B|EM|STRONG|SMALL|SVG|IMG)$/.test(e.tagName)&&e.getBoundingClientRect().height>0);
+   for(const e of cs.filter(e=>!cs.some(o=>o!==e&&o.contains(e)))){if((e.textContent||'').replace(/\s+/g,'').length>=4||e.querySelector('textarea')){e.__cq527='c';out.push(e);}if(out.length>=2)break;}
+   const RATE=/^(?:추천|비추천|좋아요|싫어요|공감|평점|별점|평가(?:하기)?|[★☆]+)(?:\s*[\d.,]+\s*(?:점|명)?)?$/;
+   for(const el of document.querySelectorAll('button,a,span,div,li,label,strong,em')){if(el.children.length>3)continue;const t=(el.textContent||'').replace(/\s+/g,' ').trim();if(!t||t.length>16||!RATE.test(t))continue;if(!after(el)||bad(el)||out.some(o=>o.contains(el)))continue;
+    let blk=el.closest('div,section,ul,form,table');while(blk&&blk.parentElement&&blk.parentElement!==document.body&&blk.getBoundingClientRect().width<innerWidth*.5)blk=blk.parentElement.closest('div,section,ul,form,table');
+    if(!blk||blk===document.body||blk.contains(box)||!after(blk)||bad(blk)||blk.getBoundingClientRect().height>420||blk.getBoundingClientRect().height<8)continue;if(!out.some(o=>o.contains(blk)||blk.contains(o))){blk.__cq527='r';out.push(blk);}if(out.length>=4)break;}}catch{}
+  return out.sort((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1);}
+ function chapter(){mode='chapter';const imgs=chapterImages().all;const nv=imgs.length?null:novelBox();const box=nv?nv.box:lca(imgs),isolate=box!==document.body&&box!==document.documentElement;const extras=isolate?extras527(box):[];if(isolate)document.documentElement.classList.add('clarity-quiet');if(nv)document.documentElement.classList.add('clarity-quiet-text');if(nv?.opaque)document.documentElement.classList.add('clarity-quiet-opaque');
+  if(isolate){for(let n=box.parentElement;n&&n!==document.documentElement;n=n.parentElement)n.setAttribute('data-cq-path','');box.setAttribute('data-cq-root','');for(const e of extras){for(let n=e.parentElement;n&&n!==document.documentElement;n=n.parentElement)n.setAttribute('data-cq-path','');e.setAttribute('data-cq-extra',e.__cq527||'');}}
   style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent=`html.clarity-quiet,html.clarity-quiet body{background:#08080a!important;margin:0!important;padding:0!important}
-  html.clarity-quiet [data-cq-path]>:not([data-cq-path]):not([data-cq-root]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
-  html.clarity-quiet body>:not([data-cq-path]):not([data-cq-root]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
+  html.clarity-quiet [data-cq-path]>:not([data-cq-path]):not([data-cq-root]):not([data-cq-extra]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
+  html.clarity-quiet body>:not([data-cq-path]):not([data-cq-root]):not([data-cq-extra]):not([data-clarity-layer]):not([data-cq-host]):not([id^="clarity"]):not(script):not(style){display:none!important}
   html.clarity-quiet [data-cq-path]{margin:0!important;padding:0!important;border:0!important;background:#08080a!important;max-width:none!important;width:auto!important;box-shadow:none!important;position:static!important;transform:none!important}
   html.clarity-quiet [data-cq-root]{margin:0 auto!important;padding:0!important;max-width:100%!important;background:#08080a!important;border:0!important}
   html.clarity-quiet [data-cq-root] img{max-width:100%!important;height:auto!important}
+  html.clarity-quiet [data-cq-extra]{display:block!important;margin:22px 10px!important;padding:12px!important;border:0!important;border-radius:16px!important;background:#e0e0e5!important;filter:invert(1) hue-rotate(180deg)!important;max-width:720px!important;box-sizing:border-box!important;position:static!important;overflow:hidden!important;transform:none!important}
+  html.clarity-quiet [data-cq-extra="r"]{margin-top:28px!important}
+  html.clarity-quiet [data-cq-extra] img,html.clarity-quiet [data-cq-extra] video,html.clarity-quiet [data-cq-extra] iframe,html.clarity-quiet [data-cq-extra] canvas,html.clarity-quiet [data-cq-extra] picture{filter:invert(1) hue-rotate(180deg)!important}
   html.clarity-quiet-text [data-cq-root]{max-width:680px!important;padding:calc(28px + env(safe-area-inset-top)) 22px calc(160px + env(safe-area-inset-bottom))!important;color:#e6e6ea!important;font:400 18px/1.9 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif!important;word-break:keep-all!important;letter-spacing:-.005em!important}
   html.clarity-quiet-text [data-cq-root] *{color:inherit!important;background:transparent!important;font-family:inherit!important;font-size:inherit!important;line-height:inherit!important;border-color:rgba(255,255,255,.08)!important}
   html.clarity-quiet-text [data-cq-root] p{margin:0 0 1.05em!important}
@@ -105,7 +120,7 @@
    <div class="rail fade hide" style="position:fixed;right:18px;top:18vh;bottom:18vh;width:24px;display:flex;flex-direction:column;align-items:center;white-space:nowrap;justify-content:space-between;font-size:11px;color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums;text-shadow:0 1px 4px rgba(0,0,0,.8)">
     <span class="pct">0%</span><div style="position:relative;flex:1;width:1px;margin:10px 0;background:rgba(255,255,255,.18)"><div class="fill" style="position:absolute;left:-1px;top:0;width:3px;height:0;border-radius:2px;background:#fff;box-shadow:0 0 12px rgba(255,255,255,.6)"></div></div><span class="ep"></span></div>
    <div class="panel fade hide" style="position:fixed;left:22px;right:56px;bottom:calc(150px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;pointer-events:auto">
-    <div><button class="chip glass list" type="button" style="border:0;cursor:pointer">${ICON.list.replace('<svg','<svg style="width:14px;height:14px;margin-right:6px;stroke:currentColor;fill:none;stroke-width:1.6"')}목록</button><button class="chip glass info" type="button" style="border:0;cursor:pointer;margin-left:8px">작품 정보</button><button class="chip glass tts" type="button" style="border:0;cursor:pointer;margin-left:8px">듣기</button></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="chip glass list" type="button" style="border:0;cursor:pointer">${ICON.list.replace('<svg','<svg style="width:14px;height:14px;margin-right:6px;stroke:currentColor;fill:none;stroke-width:1.6"')}목록</button><button class="chip glass info" type="button" style="border:0;cursor:pointer">작품 정보</button><button class="chip glass tts" type="button" style="border:0;cursor:pointer">듣기</button><button class="chip glass cmt" type="button" style="border:0;cursor:pointer">댓글·평점</button></div>
     <div class="title" style="font-size:30px;font-weight:300;letter-spacing:-.01em;line-height:1.15;margin-top:4px;word-break:keep-all;text-shadow:0 2px 14px rgba(0,0,0,.6)"></div>
     <div class="sub" style="font-size:12px;color:rgba(255,255,255,.55);margin:-4px 0 6px;letter-spacing:.04em"></div>
     <div class="pill glass sp"><span class="k">자동 스크롤</span><div class="track">${dots(9)}<b></b></div><span class="v">40</span></div>
@@ -116,7 +131,7 @@
   root.append(ui);dim=ui.querySelector('.dim');ui.querySelector('.title').textContent=parts.work||'읽는 중';ui.querySelector('.sub').textContent=(parts.episode||'')+'';ui.querySelector('.ep').textContent=parts.episode||'';
   const panel=ui.querySelector('.panel'),dock=ui.querySelector('.dockwrap'),scrim=ui.querySelector('.scrim'),rail0=ui.querySelector('.rail'),show=v=>{scrim.classList.toggle('hide',!v);/* 5.9.7: the progress rail shows only with the controls, never over the pictures while reading */rail0.classList.toggle('hide',!v);if(v){ui.querySelector('.prev').disabled=!navEl('prev');ui.querySelector('.next').disabled=!navEl('next');}panel.classList.toggle('hide',!v);dock.classList.toggle('hide',!v);clearTimeout(hideT);if(v)hideT=setTimeout(()=>{if(!auto)show(false);},4500);};
   ui.querySelector('.prev').disabled=!navEl('prev');ui.querySelector('.next').disabled=!navEl('next');
-  ui.querySelector('.prev').onclick=()=>press('prev');ui.querySelector('.next').onclick=()=>press('next');ui.querySelector('.list').onclick=()=>press('list');ui.querySelector('.tts').hidden=!nv;ui.querySelector('.tts').onclick=()=>{stopAuto();show(false);globalThis.ClarityTTS521?.open(true);};/* 5.21.0: read aloud */
+  ui.querySelector('.prev').onclick=()=>press('prev');ui.querySelector('.next').onclick=()=>press('next');ui.querySelector('.list').onclick=()=>press('list');/* 5.27.0: the chip's own display rule overrode the hidden attribute, so 듣기 showed on webtoons */ui.querySelector('.tts').style.display=nv?'':'none';{const c=ui.querySelector('.cmt');c.style.display=extras.length?'':'none';c.onclick=()=>{stopAuto();show(false);const t=extras.find(e=>e.getAttribute('data-cq-extra')==='c')||extras[0];if(!t)return;const y=Math.max(0,Math.min(t.getBoundingClientRect().top+scrollY-24,document.documentElement.scrollHeight-innerHeight));/* going to the comments is not 'read to the end': no next-chapter countdown there */globalThis.__clarityAutoNextHold527?.(y);scrollTo({top:y,behavior:'smooth'});};}globalThis.__cqControls527=v=>{if(on&&mode==='chapter')show(!!v);};ui.querySelector('.tts').onclick=()=>{stopAuto();show(false);globalThis.ClarityTTS521?.open(true);};/* 5.21.0: read aloud */
   ui.querySelector('.info').onclick=async()=>{stopAuto();/* 5.11.0 */const w=R.workInfo511?R.workInfo511():{title:work,...parts};await R.shareComments518?.(w.work||w.title);const a=globalThis.browser||globalThis.chrome;try{const r=a.runtime.sendMessage({type:'clarity511-open-work',work:w});if(r&&r.catch)r.catch(()=>toast('작품 정보를 열지 못했습니다'));}catch{toast('작품 정보를 열지 못했습니다');}};
   const play=ui.querySelector('.play');play.onclick=()=>{if(auto)stopAuto();else startAuto();play.innerHTML=auto?ICON.pause:ICON.play;show(true);};
   slider(ui.querySelector('.sp'),speed,v=>{speed=Math.max(1,v);ui.querySelector('.sp .v').textContent=speed;save();show(true);});
@@ -124,13 +139,13 @@
   ui.querySelector('.sp .v').textContent=speed;ui.querySelector('.br .v').textContent=brLabel(bright);dim.style.opacity=String(bright/100*.6);
   // A tap on the pictures (not a drag, not a link) shows the controls.
   let sx=0,sy=0,st=0;document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=performance.now();if(auto)stopAuto(true);},{passive:true,capture:true});
-  document.addEventListener('click',e=>{if(!on||e.target.closest?.('[data-cq-host]'))return;if(e.target.closest?.('a[href],button,input,select,textarea'))return;show(panel.classList.contains('hide'));},true);
-  const rail=ui.querySelector('.rail'),fill=ui.querySelector('.fill'),pct=ui.querySelector('.pct');const upd=()=>{const m=Math.max(1,document.documentElement.scrollHeight-innerHeight),p=Math.max(0,Math.min(1,scrollY/m));fill.style.height=(p*100)+'%';pct.textContent=Math.round(p*100)+'%';};
+  document.addEventListener('click',e=>{if(!on||e.target.closest?.('[data-cq-host],[data-cq-extra]'))return;if(e.target.closest?.('a[href],button,input,select,textarea'))return;show(panel.classList.contains('hide'));},true);
+  const rail=ui.querySelector('.rail'),fill=ui.querySelector('.fill'),pct=ui.querySelector('.pct');const upd=()=>{/* 5.27.0: progress of the chapter itself (comments below do not count) */const m=Math.max(1,Math.min(document.documentElement.scrollHeight,box.getBoundingClientRect().bottom+scrollY)-innerHeight),p=Math.max(0,Math.min(1,scrollY/m));fill.style.height=(p*100)+'%';pct.textContent=Math.round(p*100)+'%';};
   addEventListener('scroll',upd,{passive:true});upd();
   function startAuto(){globalThis.__clarityStopRestore596?.();auto=requestAnimationFrame(step);autoLast=performance.now();play.innerHTML=ICON.pause;}
-  function step(t){const dt=Math.min(64,t-autoLast);autoLast=t;const pxs=18*Math.pow(1.045,speed);scrollBy(0,pxs*dt/1000);if(innerHeight+scrollY>=document.documentElement.scrollHeight-2){stopAuto();if(!globalThis.__clarityAutoNext525?.())toast('끝까지 읽었습니다');return;}auto=requestAnimationFrame(step);}
+  function step(t){const dt=Math.min(64,t-autoLast);autoLast=t;const pxs=18*Math.pow(1.045,speed);scrollBy(0,pxs*dt/1000);if(innerHeight+scrollY>=document.documentElement.scrollHeight-2||box.getBoundingClientRect().bottom<=innerHeight+1){stopAuto();if(!globalThis.__clarityAutoNext525?.())toast('끝까지 읽었습니다');return;}auto=requestAnimationFrame(step);}
   globalThis.__cqStop=(quiet)=>{if(auto)cancelAnimationFrame(auto);auto=0;play.innerHTML=ICON.play;if(quiet)return;};
-  show(true);requestAnimationFrame(()=>requestAnimationFrame(()=>globalThis.__clarityReRestore596?.()));
+  show(true);/* 5.27.0: on opening a chapter the controls show for 2.5 s (was 4.5 s), then only the pictures */clearTimeout(hideT);hideT=setTimeout(()=>{if(!auto)show(false);},2500);requestAnimationFrame(()=>requestAnimationFrame(()=>globalThis.__clarityReRestore596?.()));
  }
  function stopAuto(q){globalThis.__cqStop?.(q);}
 
@@ -211,7 +226,7 @@
   ui.querySelector('.homeb').onclick=()=>{location.href=location.origin+'/';};
   ui.querySelector('.site').onclick=()=>{try{sessionStorage.setItem('cq-site',String(Date.now()));}catch{}off();};}
  function save(){store('set',{clarityQuiet596:{speed,bright}});}
- function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home','clarity-quiet-text','clarity-quiet-opaque');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root]'))e.removeAttribute(e.hasAttribute('data-cq-root')?'data-cq-root':'data-cq-path');style?.remove();host?.remove();host=root=style=null;
+ function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home','clarity-quiet-text','clarity-quiet-opaque');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root],[data-cq-extra]'))for(const a of ['data-cq-root','data-cq-path','data-cq-extra'])e.removeAttribute(a);style?.remove();host?.remove();host=root=style=null;
   for(const l of document.querySelectorAll('link[data-cq-icon]')){l.href=l.getAttribute('data-cq-icon');l.removeAttribute('data-cq-icon');}}
  /* 5.9.7: tell quiet-early-597.js whether to keep the next page dark until the quiet view is ready, and lift that cover */
  function flag(v){try{if(v)localStorage.setItem('clarity597.quiet','1');else localStorage.removeItem('clarity597.quiet');}catch{}}
@@ -255,6 +270,7 @@
     if(tall)lines.push(`그 안: ${[...tall.children].filter(c=>!/^(SCRIPT|STYLE)$/.test(c.tagName)).slice(0,8).map(info).join(' / ')||'-'}`);
     const customs=[...document.querySelectorAll('body *')].filter(e=>e.tagName.includes('-')||e.shadowRoot).slice(0,5).map(info);lines.push(`특수 요소: ${customs.join(' / ')||'없음'}`);}catch(e){lines.push('구조 확인 실패: '+(e?.message||e));}
    try{const w=R.workInfo511?.();if(w)lines.push(`작품 인식: ${w.work||'-'} · ${w.episode||'-'}${w.kind?' · '+w.kind:''}`);const c=R.commentDebug518?.();if(c)lines.push(`댓글 영역 ${c.containers}개: ${c.first.join(' / ')||'-'}`,`가져온 댓글: ${c.taken.length?c.taken.join(' | '):'없음'}`,`댓글 영역 글: ${c.sample||'-'}`,`댓글 영역 속: ${c.inside?.join(' ')||'-'}`,`iframe: ${c.frames.join(', ')||'없음'}`);}catch(e){lines.push('작품·댓글 확인 실패: '+(e?.message||e));}
+   try{lines.push(...(globalThis.__clarityAutoNextDiag527?.()||[]));}catch{}
    return {ok:true,text:lines.join('\n')};};
   const p=run().catch(e=>({ok:false,text:String(e?.message||e)}));if(typeof reply==='function'){p.then(reply);return true;}return p;});
 
@@ -262,17 +278,17 @@
     text, fully on screen, every picture loaded), a card counts down 3 seconds and then opens the site's next chapter. Scrolling back
     up or 취소 stops it; 지금 보기 goes at once. Works with and without the quiet view; setting 다 보면 다음 화 (on by default). The
     next chapter is opened by its address, not by a click, so a site that turns clicks into ad pop-ups cannot hijack it. */
- (()=>{let enabled=true,host=null,timer=0,shownY=0,dismissY=-1,lastY=scrollY,downAt=0,chap=null,chapT=0,checkT=0;const born=performance.now();
+ (()=>{let enabled=true,host=null,timer=0,shownY=0,dismissY=-1,lastY=scrollY,downAt=0,chap=null,chapT=0,checkT=0,holdT=0,why='아직 확인 안 함',goneDown=false,shownAt=0;const born=performance.now();
   store('get',['settings']).then(v=>{const st=v?.settings||{};enabled=st.autoNext525!==false&&st.enabled!==false;});
   api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const st=c.settings.newValue||{};enabled=st.autoNext525!==false&&st.enabled!==false;if(!enabled)close();}});
   const nextEl=()=>{const el=navEl('next');if(!el)return null;const h=el.getAttribute('href')||'';if(h&&!/^(#|javascript:)/i.test(h)){try{if(R.page(new URL(h,location.href).href)===R.page(location.href))return null;}catch{return null;}}return el;};
   const isChap=()=>{const now=performance.now();if(chap===null||(!chap&&now-chapT>2000)){chapT=now;try{chap=isChapter();}catch{chap=false;}}return chap;};
-  function atEnd(){if(!isChap())return false;const pageEnd=innerHeight+scrollY>=document.documentElement.scrollHeight-4;const {all}=chapterImages();
-   if(all.length){const shown=all.filter(i=>i.getBoundingClientRect().height>0);if(!shown.length)return false;if(shown.some(i=>!i.complete||!i.naturalWidth))return false;return pageEnd||Math.max(...shown.map(i=>i.getBoundingClientRect().bottom))<=innerHeight+2;}
-   const nv=novelBox();if(nv)return pageEnd||nv.box.getBoundingClientRect().bottom<=innerHeight+2;return false;}
+  function atEnd(){why='';if(!isChap()){why='회차 화면 아님';return false;}const pageEnd=innerHeight+scrollY>=document.documentElement.scrollHeight-4;const {all}=chapterImages();
+   if(all.length){const shown=all.filter(i=>i.getBoundingClientRect().height>0);if(!shown.length){why='그림 없음';return false;}/* 5.27.0: only pictures on or above the screen must have finished; a broken picture (finished, no size) no longer blocks the end for good */const pend=shown.filter(i=>i.getBoundingClientRect().top<innerHeight&&!i.complete);if(pend.length){why='그림 로딩 중 '+pend.length;return false;}const lastB=Math.max(...shown.map(i=>i.getBoundingClientRect().bottom));const ok=lastB<=innerHeight+2;if(!ok)why='마지막 그림 아래 '+Math.round(lastB-innerHeight)+'px';return ok;}
+   const nv=novelBox();if(nv){const ok=pageEnd||nv.box.getBoundingClientRect().bottom<=innerHeight+2;if(!ok)why='본문 끝 아래';return ok;}why='회차 본문 없음';return false;}
   function close(){clearInterval(timer);timer=0;host?.remove();host=null;}
   function go(){const el=nextEl();close();if(!el)return;stopAuto(true);try{sessionStorage.setItem('clarity525.next',String(Date.now()));}catch{}const h=el.getAttribute('href')||'';if(el.tagName==='A'&&h&&!/^(#|javascript:)/i.test(h))location.assign(new URL(h,location.href).href);else el.click();}
-  function show(){if(host||!enabled||document.hidden)return false;const el=nextEl();if(!el)return false;if(globalThis.ClarityTTS521?.state?.().playing)return false;
+  function show(){if(host||!enabled||document.hidden)return false;const el=nextEl();if(!el){why='다음화 링크 없음';return false;}if(globalThis.ClarityTTS521?.state?.().playing){why='듣기 재생 중';return false;}why='카드 표시';shownAt=Date.now();globalThis.__cqControls527?.(false);
    host=document.createElement('div');host.setAttribute('data-cq-host','');host.style.cssText='all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2147483647;pointer-events:none';
    const sh=host.attachShadow({mode:'open'});sh.innerHTML=`<style>:host{all:initial}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
     .c{pointer-events:auto;margin:0 auto calc(18px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 32px));border-radius:22px;padding:16px 16px 14px;color:#f2f2f2;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;
@@ -285,16 +301,26 @@
    (document.body||document.documentElement).append(host);requestAnimationFrame(()=>sh.querySelector('.c').classList.add('in'));
    sh.querySelector('.go').onclick=go;sh.querySelector('.no').onclick=()=>{dismissY=scrollY;close();};
    shownY=scrollY;const t0=performance.now(),D=3000;timer=setInterval(()=>{if(!host)return;const k=Math.min(1,(performance.now()-t0)/D);sh.querySelector('.bar b').style.width=(k*100)+'%';sh.querySelector('.n').textContent=String(Math.max(1,Math.ceil((D-(performance.now()-t0))/1000)));if(k>=1)go();},100);return true;}
-  globalThis.__clarityAutoNext525=()=>enabled&&atEnd()&&show();
+  /* 5.27.0: auto-scroll arriving at the end counts as the reader's own scrolling: if the last picture is still loading, the card comes once it is there */
+  globalThis.__clarityAutoNext525=()=>{if(!enabled)return false;if(atEnd())return show();if(!isChap()||!nextEl())return false;goneDown=true;downAt=performance.now();clearTimeout(checkT);checkT=setTimeout(()=>check(0),400);return true;};
+  globalThis.__clarityAutoNextHold527=y=>{close();clearTimeout(checkT);checkT=0;dismissY=Math.max(0,y);holdT=performance.now()+2500;why='댓글로 이동함 (위로 한 화면 올리면 다시)';};
+  /* 5.27.0: for 문제 해결 > 조용한 화면 진단 */
+  globalThis.__clarityAutoNextDiag527=()=>{const el=nextEl();const w0=why;let end='';try{end=atEnd()?'예':'아니오 ('+why+')';}catch(e){end='오류 '+(e?.message||e);}why=w0;return [`다 보면 다음 화: ${enabled?'켜짐':'꺼짐'} · 끝 도착 ${end} · 직접 내림 ${goneDown?'예':'아니오'}${downAt?` (${Math.round((performance.now()-downAt)/1000)}초 전)`:''}`,`다음화 링크: ${el?((el.getAttribute('href')||'(주소 없음, 누름)').slice(0,80)+' · '+(el.textContent||'').replace(/\s+/g,' ').trim().slice(0,20)):'못 찾음'} · 마지막 판단: ${why||'-'}${checkT?' (확인 중)':''}${shownAt?' · 카드 '+new Date(shownAt).toLocaleTimeString('ko-KR'):''}`];};
   // Only the reader's own scrolling counts (touch, wheel, keys), so a restored reading position at the end never jumps on its own.
   /* 5.26.0: the countdown never runs on while the tab or the app is in the background. */
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&host)close();});
   let gestureAt=-1e9;for(const ev of ['touchmove','wheel','keydown'])addEventListener(ev,()=>{gestureAt=performance.now();},{passive:true,capture:true});
   // The last picture may still be swapping to its sharper copy when the reader arrives: look again for a few seconds.
-  function check(n){checkT=0;if(host||!enabled||dismissY>=0||performance.now()-born<1500||scrollY<innerHeight*.5||performance.now()-downAt>5000)return;if(atEnd()){show();return;}if(n<10)checkT=setTimeout(()=>check(n+1),400);}
-  addEventListener('scroll',()=>{const y=scrollY;if(y>lastY+2&&performance.now()-gestureAt<800)downAt=performance.now();lastY=y;
+  function check(n){checkT=0;if(host)return;if(!enabled){why='설정 꺼짐';return;}if(dismissY>=0){why='취소함 (위로 한 화면 올리면 다시)';return;}if(performance.now()-born<1500){checkT=setTimeout(()=>check(n),400);return;}
+   /* 5.27.0: the reader's own scrolling down in this visit (touch, wheel, keys), not a restored position; it may be 30 s ago, because
+      on a phone the last pictures are often still loading or being sharpened when the reader arrives at the end */
+   if(!goneDown){why='직접 내려 읽지 않음';return;}if(performance.now()-downAt>30000){why='마지막으로 내린 지 30초 넘음';return;}
+   if(atEnd()){if(!show()&&!host)why=why||'카드를 띄우지 못함';return;}if(n<75)checkT=setTimeout(()=>check(n+1),400);}
+  // a picture that finishes loading near the end looks again
+  document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&!host&&!checkT&&goneDown&&enabled&&dismissY<0)checkT=setTimeout(()=>check(0),150);},true);
+  addEventListener('scroll',()=>{const y=scrollY;if(performance.now()-gestureAt<800){if(y>lastY+2){downAt=performance.now();goneDown=true;}else if(y<lastY-2&&!host)goneDown=y>innerHeight*.5&&goneDown;}lastY=y;
    /* 5.26.0: going on down well past the last picture means the reader is reading what is below it (comments, ratings): stop the countdown there. */
-   if(host){if(y<shownY-120)close();else if(y>shownY+innerHeight*.35){dismissY=y;close();}return;}if(dismissY>=0){if(y<dismissY-innerHeight)dismissY=-1;else return;}
+   if(host){if(y<shownY-120)close();else if(y>shownY+innerHeight*.35){dismissY=y;close();}return;}if(dismissY>=0){/* still on its way down to the comments */if(performance.now()<holdT)return;if(y<dismissY-innerHeight)dismissY=-1;else return;}
    if(!enabled)return;clearTimeout(checkT);checkT=setTimeout(()=>check(0),250);},{passive:true});
  })();
  /* 5.21.0: for the read-aloud player (tts-521.js): the novel text block and the site's own next-chapter link */
