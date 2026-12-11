@@ -1,4 +1,4 @@
-# Orion iOS 설치 가이드 (v5.30.1)
+# Orion iOS 설치 가이드 (v5.31.0)
 
 ## 1. 설치 파일 만들기
 
@@ -7,7 +7,7 @@ python scripts/build.py --lite     # 권장: Orion iOS용 경량 패키지 (약 
 python scripts/build.py            # 전체 패키지 (약 115 MB, 대형 ONNX 모델 포함)
 ```
 
-결과물은 `dist/Clarity_AI_Orion_iOS_v5.30.1-lite.zip` 또는 `dist/Clarity_AI_Orion_iOS_v5.30.1-public-esr.zip` 입니다. ZIP의 최상위에 `manifest.json`이 있어야 하며, 빌드 스크립트가 이를 보장합니다.
+결과물은 `dist/Clarity_AI_Orion_iOS_v5.31.0-lite.zip` 또는 `dist/Clarity_AI_Orion_iOS_v5.31.0-public-esr.zip` 입니다. ZIP의 최상위에 `manifest.json`이 있어야 하며, 빌드 스크립트가 이를 보장합니다.
 
 경량 패키지는 LaMa, Real-ESRGAN 6B, YOLO11 모델을 제외하고, 워터마크 제거용 MI-GAN은 포함합니다. GPU CNN, Anime4K, AnimeVideo v3 업스케일, MI-GAN 워터마크 지우기, 광고·팝업 차단, 이어보기는 그대로 동작합니다. 제외된 모델이 필요한 작업은 픽셀을 업로드하기 전에 즉시 "model not installed (lite package)"로 거절됩니다. iOS에서는 파일 크기와 확장 프로그램 메모리 한도 때문에 경량 패키지를 권장합니다.
 
@@ -18,8 +18,8 @@ python scripts/build.py            # 전체 패키지 (약 115 MB, 대형 ONNX �
 3. 오른쪽 위 + 버튼에서 "Install from file"(파일에서 설치)을 선택합니다.
 4. ZIP을 선택합니다. ZIP이 선택되지 않거나 반응이 없으면, 파일 앱에서 ZIP을 압축 해제한 뒤 폴더 안의 `manifest.json`을 선택합니다. 이 방법은 Orion 커뮤니티 답변에 근거한 것으로, 공식 문서는 아닙니다.
 5. 설치 후 확장 프로그램 목록에서 Clarity를 켜고, 사이트 접근 권한을 "모든 웹사이트"로 허용합니다. 특정 사이트만 허용하면 다른 사이트로 옮겼을 때 Clarity가 실행되지 않습니다. Orion이 오래 백그라운드에 있다가 돌아오면 iOS가 확장 프로그램을 정리해 새 페이지에 스크립트가 들어가지 않는 경우가 보고돼 있으며(orionfeedback.org/d/9472), 5.8.0은 페이지를 열거나 탭을 바꿀 때 이를 확인해 자동으로 다시 연결합니다.
-6. 이전 Clarity 버전(예: 5.0.7)이 남아 있으면 반드시 삭제하십시오. 두 버전이 동시에 켜져 있으면 서로의 기준점을 화면 캡처에 담을 수 있으며, 5.30.1은 이를 감지하면 화면 캡처를 멈추고 진단에 "다른 Clarity 버전 동시 실행 중"을 표시합니다.
-7. 웹툰 페이지를 새로고침하고 Clarity 패널을 엽니다. 패널 상단의 버전이 5.30.1이어야 하며, 다르면 이전 버전을 제거한 뒤 다시 설치하십시오.
+6. 이전 Clarity 버전(예: 5.0.7)이 남아 있으면 반드시 삭제하십시오. 두 버전이 동시에 켜져 있으면 서로의 기준점을 화면 캡처에 담을 수 있으며, 5.31.0은 이를 감지하면 화면 캡처를 멈추고 진단에 "다른 Clarity 버전 동시 실행 중"을 표시합니다.
+7. 웹툰 페이지를 새로고침하고 Clarity 패널을 엽니다. 패널 상단의 버전이 5.31.0이어야 하며, 다르면 이전 버전을 제거한 뒤 다시 설치하십시오.
 
 ### 업데이트해도 북마크 유지하기 (5.20.0부터)
 

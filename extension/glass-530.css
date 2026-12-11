@@ -91,3 +91,27 @@ h1{font-size:30px!important;font-weight:800!important;letter-spacing:-.03em!impo
 @media (prefers-reduced-transparency:reduce){:root{--clear:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 [hidden]{display:none!important}
+
+/* 5.31.0: Apple style, coloured by what is open. The field is plain (#f2f2f7 / near black) with the page's own colour glowing
+   softly from the top: the work's cover on the work page, the latest bookmark's cover on the bookmarks page (glass-530.js reads
+   it; --glow, --glowL, --tintD, --tintL). The same colour tints the main buttons. Cards are plain grouped surfaces without rims. */
+:root{--glow:64 74 128;--glowL:196 208 244;--tintD:rgb(205 210 244);--tintL:rgb(52 96 220);--tint:var(--tintL);--on-tint:#fff;--card-bg:rgb(255 255 255 / .8);--btn2:rgb(120 120 128 / .12);
+ --field:radial-gradient(150% 58% at 8% -8%,rgb(var(--glowL) / .95) 0%,rgb(var(--glowL) / .4) 42%,rgb(var(--glowL) / 0) 74%),radial-gradient(90% 40% at 100% 0%,rgb(var(--glowL) / .45),transparent 70%),#f2f2f7}
+@media (prefers-color-scheme:dark){:root{--tint:var(--tintD);--on-tint:#121217;--card-bg:rgb(255 255 255 / .07);--btn2:rgb(255 255 255 / .1);--ink2:rgb(235 235 245 / .6);
+ --field:radial-gradient(150% 58% at 8% -8%,rgb(var(--glow) / .78) 0%,rgb(var(--glow) / .3) 42%,rgb(var(--glow) / 0) 74%),radial-gradient(90% 40% at 100% 0%,rgb(var(--glow) / .3),transparent 70%),#09090b}
+ html{background:#09090b}}
+@media (prefers-color-scheme:light){html{background:#f2f2f7}}
+body::before{filter:none;inset:0;height:100vh}
+.lg,.card,.backup,.res,.facts,.rate,.simc,.quotes li,.rv,.error,.box,.find .box,.bookmarks li{background:var(--card-bg)!important;border:0!important;box-shadow:0 .5px 0 rgb(0 0 0 / .04),0 1px 3px rgb(0 0 0 / .04)!important;-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
+@media (prefers-color-scheme:dark){.lg,.card,.backup,.res,.facts,.rate,.simc,.quotes li,.rv,.error,.box,.find .box,.bookmarks li{box-shadow:none!important}}
+.btn,.ghost,.pill,.backup button,.tools input,.tools select,.search,.res em,.chip:not(.site):not(.pct),.sources a,.cats button,.pick button{background:var(--btn2)!important;border:0!important;box-shadow:none!important}
+.btn.primary,#pasteGo{background:var(--tint)!important;color:var(--on-tint)!important;border:0!important;box-shadow:none!important;transition:background-color .5s ease,color .5s ease,transform .18s cubic-bezier(.3,1.5,.5,1)}
+.clear{background:#ff3b30!important;border:0!important;box-shadow:none!important}
+.segment,.seg{background:var(--btn2)!important;border:0!important;box-shadow:none!important}
+.segment input:checked+span,.seg button[aria-checked=true]{background:#fff!important;color:#111!important;box-shadow:0 2px 6px rgb(0 0 0 / .12)!important}
+@media (prefers-color-scheme:dark){.segment input:checked+span,.seg button[aria-checked=true]{background:rgb(255 255 255 / .18)!important;color:#fff!important;box-shadow:none!important}}
+.bar span,.prog span{background:var(--tint)!important}
+.chip.pct{background:var(--tint)!important;color:var(--on-tint)!important}
+.glassrow input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--tint) 0 var(--p,72%),rgb(120 120 128 / .28) var(--p,72%))}
+.cover{box-shadow:0 14px 34px rgb(0 0 0 / .22),0 0 0 .5px rgb(0 0 0 / .06)}
+.top{background:transparent!important;-webkit-backdrop-filter:none;backdrop-filter:none}
