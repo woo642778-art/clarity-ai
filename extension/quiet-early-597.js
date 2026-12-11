@@ -39,8 +39,27 @@
  if(webtoon){for(const w of ['벳','카지노','토토','슬롯','바카라','홀덤','배팅','베팅'])sel.push(`${off} img[alt*="${w}"]`);
   for(const w of ['casino','/bet','bet-','betman','toto','baccarat','slot','holdem'])sel.push(`${off} img[src*="${w}" i]`);
   sel.push(`${off}[href*="agentCode=" i]`,`${off}[href*="?ref=" i][target=_blank] img[src*="banner" i]`);}
- if(!sel.length)return;
- const st=document.createElement('style');st.id='clarity525-ads';st.textContent=sel.join(',\n')+'{display:none!important}';
+ if(!sel.length&&!webtoon)return;
+ const st=document.createElement('style');st.id='clarity525-ads';st.textContent=(sel.length?sel.join(',\n')+'{display:none!important}\n':'')+'[data-clarity-adgap]{display:none!important}';
  const put=()=>{const r=document.head||document.documentElement;if(!r)return false;if(!st.isConnected)r.append(st);return true;};
  if(!put()){const mo=new MutationObserver(()=>{if(put())mo.disconnect();});mo.observe(document,{childList:true,subtree:true});}
+ /* 5.27.0: hiding a banner left its slot on screen: the site's box around it (dark background, fixed size, often a grid of them)
+    stayed as empty dark blocks. A box whose whole content is hidden banners is folded away too: only boxes around a hidden banner,
+    at most 6 levels up and 1.5 screens tall, holding no picture, video, frame, form field or text of their own outside the hidden
+    banners. Looked at again when the page changes, so a box that gets real content later comes back. */
+ const AD=(sel.length?sel.join(',')+',':'')+'[data-clarity-ad]';
+ const MEDIA='img,video,iframe,canvas,svg,picture,embed,object,input,textarea,select,button';
+ const empty=a=>{if(a.querySelectorAll('*').length>400)return false;
+  for(const m of a.querySelectorAll(MEDIA))if(!m.closest(AD))return false;
+  const tw=document.createTreeWalker(a,NodeFilter.SHOW_TEXT);for(let t=tw.nextNode();t;t=tw.nextNode()){const v=t.nodeValue.trim();if(!v||/^(광고|ad|ads|sponsored|스폰서|AD)$/i.test(v))continue;const pe=t.parentElement;if(pe&&(pe.closest(AD)||pe.closest('script,style,noscript,template')))continue;return false;}return true;};
+ const run=()=>{try{if(!document.body)return;
+   for(const g of document.querySelectorAll('[data-clarity-adgap]'))if(!g.querySelector(AD)||!empty(g))g.removeAttribute('data-clarity-adgap');
+   for(const ad of document.querySelectorAll(AD)){let best=null;for(let a=ad.parentElement,k=0;a&&k<6&&a!==document.body&&a!==document.documentElement;a=a.parentElement,k++){
+     if(a.hasAttribute('data-clarity-adgap')){best=null;break;}/* never a box meant for the chapter itself, even while it is still empty */if(/viewer|view-padding|encoder|chapter|toon-img|content|article|episode|novel|comic|reader/i.test(a.id+' '+(typeof a.className==='string'?a.className:''))||a.offsetHeight>innerHeight*1.5||!empty(a))break;best=a;}
+    if(best)best.setAttribute('data-clarity-adgap','');}}catch{}};
+ let t=0;const soon=()=>{if(t)return;t=setTimeout(()=>{t=0;run();},250);};
+ const start=()=>{run();const mo=new MutationObserver(soon);
+  mo.observe(document.body||document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-clarity-ad','style','class','src','href']});
+  addEventListener('load',soon);/* stop watching after 2 minutes; the chapter's layout is settled by then */setTimeout(()=>mo.disconnect(),120000);};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 }catch{}})();
