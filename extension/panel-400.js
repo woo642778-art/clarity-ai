@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.29.0';
+const BUILD='5.30.0';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
 const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,quiet596:false,quietNewtoki527:true,autoNext525:true,...ALWAYS};
@@ -11,7 +11,7 @@ let settings={...defaults},tab,busy=false,noteUntil=0,connected=false,healTried=
 
 function storageCall(method,arg){return new Promise((resolve,reject)=>{const api=globalThis.browser||globalThis.chrome,t=setTimeout(()=>reject(Error('설정 응답 없음')),3000);const done=v=>{clearTimeout(t);const e=api.runtime?.lastError;e?reject(Error(e.message)):resolve(v);};try{const r=globalThis.browser?api.storage.local[method](arg):api.storage.local[method](arg,done);if(r?.then)r.then(done,e=>{clearTimeout(t);reject(e);});else if(r!==undefined)done(r);}catch(e){clearTimeout(t);reject(e);}});}
 function note(text){noteUntil=Date.now()+5000;$('message').textContent=text;}
-async function save(){try{await ClarityAPI.set({settings:{...settings,...ALWAYS}});}catch(e){note('설정 저장 실패: '+e.message);}}
+async function save(){/* 5.30.0: keep the 유리 투명도 slider's value (glass-530.js saves it on its own) */const gl=document.getElementById('glass530');if(gl)settings.glass530=+gl.value;try{await ClarityAPI.set({settings:{...settings,...ALWAYS}});}catch(e){note('설정 저장 실패: '+e.message);}}
 
 function render(){
  const on=settings.enabled;

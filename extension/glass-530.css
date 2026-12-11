@@ -1,0 +1,93 @@
+/* Clarity 5.30.0: Liquid Glass, in the manner of iOS 27, for Clarity's own pages (panel, bookmarks, work information).
+   The pages sit on a soft colour field; cards, bars and buttons are see-through glass over it with a bright upper rim.
+   --clear (0 to 1) is how see-through the glass is: 설정 > 유리 투명도 (glass-530.js sets it). Loaded after each page's own
+   stylesheet, so it only restyles; every page keeps its layout and its behaviour. */
+:root{
+ --clear:.72;
+ --g-fill:rgb(255 255 255 / calc(.78 - .56 * var(--clear)));
+ --g-fill2:rgb(255 255 255 / calc(.62 - .46 * var(--clear)));
+ --g-rim:rgb(255 255 255 / calc(.55 + .25 * var(--clear)));
+ --g-edge:rgb(255 255 255 / .5);
+ --g-shadow:0 10px 34px rgb(30 40 80 / .12),0 1px 2px rgb(0 0 0 / .06);
+ --g-blur:blur(calc(34px - 14px * var(--clear))) saturate(185%);
+ --g-r:26px;
+ --tint:#0a84ff;--tint-soft:rgb(10 132 255 / .16);
+ --ink:#111216;--ink2:rgb(60 60 67 / .66);
+ --field:radial-gradient(120% 70% at 8% -8%,#c9dcff 0%,transparent 58%),radial-gradient(90% 60% at 100% 6%,#ffd6ec 0%,transparent 55%),radial-gradient(120% 80% at 50% 108%,#cdf3ea 0%,transparent 60%),linear-gradient(180deg,#eef1f8,#f4f2f8);
+}
+@media (prefers-color-scheme:dark){:root{
+ --g-fill:rgb(255 255 255 / calc(.15 - .1 * var(--clear)));
+ --g-fill2:rgb(255 255 255 / calc(.12 - .08 * var(--clear)));
+ --g-rim:rgb(255 255 255 / calc(.16 + .12 * var(--clear)));
+ --g-edge:rgb(255 255 255 / .1);
+ --g-shadow:0 14px 40px rgb(0 0 0 / .42),0 1px 2px rgb(0 0 0 / .3);
+ --tint:#0a84ff;--tint-soft:rgb(10 132 255 / .24);
+ --ink:#f5f5f7;--ink2:rgb(235 235 245 / .6);
+ --field:radial-gradient(110% 65% at 0% -10%,#1d3b7a 0%,transparent 60%),radial-gradient(90% 60% at 105% 4%,#5a1f5e 0%,transparent 58%),radial-gradient(120% 80% at 50% 110%,#0f4d4a 0%,transparent 62%),linear-gradient(180deg,#07080c,#0b0b12);
+}}
+html{background:#0b0b12}
+@media (prefers-color-scheme:light){html{background:#eef1f8}}
+body{background:transparent!important;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",system-ui,sans-serif;letter-spacing:-.012em}
+body::before{content:"";position:fixed;inset:-10%;z-index:-1;background:var(--field);filter:saturate(1.15)}
+
+/* the glass itself */
+.lg,.card,.backup,.res,.facts,.rate,.simc,.quotes li,.rv,.error,.box,.find .box,.bookmarks li{
+ background:var(--g-fill)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);
+ border:1px solid var(--g-edge)!important;box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px rgb(255 255 255 / .06),var(--g-shadow)!important}
+.card{border-radius:var(--g-r)!important}
+.backup,.facts,.rate,.simc,.error{border-radius:22px!important}
+
+/* buttons: capsules; the main one is tinted glass */
+.btn,.ghost,.pill,.backup button,.tools input,.tools select,.search,.res em,.chip:not(.site):not(.pct),.sources a,.cats button,.pick button{
+ background:var(--g-fill2)!important;border:1px solid var(--g-edge)!important;box-shadow:inset 0 1px 0 var(--g-rim)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);color:var(--ink)!important}
+.btn,.ghost,.pill,.backup button{border-radius:999px!important;min-height:44px;font-weight:600;letter-spacing:-.01em;transition:transform .18s cubic-bezier(.3,1.5,.5,1),background .2s}
+.btn:active:not(:disabled),.ghost:active,.pill:active,.backup button:active{transform:scale(.96)}
+.btn.primary,#pasteGo,.clear{background:linear-gradient(180deg,rgb(64 156 255 / .95),rgb(10 120 245 / .92))!important;color:#fff!important;border:1px solid rgb(255 255 255 / .28)!important;box-shadow:inset 0 1px 0 rgb(255 255 255 / .45),0 6px 18px rgb(10 132 255 / .32)!important;border-radius:999px!important}
+.clear{background:linear-gradient(180deg,rgb(255 99 94 / .95),rgb(235 60 60 / .92))!important;box-shadow:inset 0 1px 0 rgb(255 255 255 / .4),0 6px 18px rgb(255 59 48 / .3)!important}
+.btn.danger{background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:#ff453a!important}
+.tools input,.tools select,.search{border-radius:999px!important;min-height:42px}
+
+/* iOS 27 switch: a wide capsule with a lozenge knob */
+.switch input,.toggle{width:60px!important;height:30px!important;border-radius:999px!important;background:rgb(120 120 128 / .28)!important;box-shadow:inset 0 0 0 .5px rgb(255 255 255 / .12)}
+.switch input::after,.toggle::after{width:36px!important;height:26px!important;border-radius:999px!important;top:2px!important;left:2px!important;background:#fff!important;box-shadow:0 2px 6px rgb(0 0 0 / .22),inset 0 1px 0 rgb(255 255 255 / .9)!important;transition:transform .32s cubic-bezier(.3,1.4,.5,1),width .2s!important}
+.switch input:checked,.toggle:checked{background:#34c759!important}
+.switch input:checked::after,.toggle:checked::after{transform:translateX(20px)!important}
+.switch input:active::after,.toggle:active::after{width:42px!important}
+.switch input:checked:active::after,.toggle:checked:active::after{transform:translateX(14px)!important}
+
+/* segmented control: a glass track, the choice a raised glass lozenge */
+.segment,.seg{background:var(--g-fill2)!important;border:1px solid var(--g-edge);border-radius:999px!important;padding:3px!important;box-shadow:inset 0 1px 0 var(--g-rim)}
+.segment span{border-radius:999px!important;padding:8px 0!important;transition:background .25s,box-shadow .25s}
+.segment input:checked+span,.seg button[aria-checked=true]{background:rgb(255 255 255 / .92)!important;color:#111!important;box-shadow:0 2px 8px rgb(0 0 0 / .18),inset 0 1px 0 #fff!important;border-radius:999px!important}
+@media (prefers-color-scheme:dark){.segment input:checked+span,.seg button[aria-checked=true]{background:rgb(255 255 255 / .26)!important;color:#fff!important;box-shadow:0 2px 10px rgb(0 0 0 / .35),inset 0 1px 0 rgb(255 255 255 / .35)!important}}
+
+/* bars */
+.bar,.prog{background:rgb(120 120 128 / .22)!important;border-radius:999px!important}
+.bar span,.prog span{background:linear-gradient(90deg,#5ac8fa,#0a84ff)!important;border-radius:999px}
+
+/* large titles, secondary text */
+h1{font-size:30px!important;font-weight:800!important;letter-spacing:-.03em!important}
+.note,.label small,#host,.count,.ep,.foot,.m,.muted{color:var(--ink2)!important}
+.top{position:sticky;top:0;z-index:5;-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);
+ background:linear-gradient(180deg,rgb(11 11 18 / .55),rgb(11 11 18 / 0))}
+@media (prefers-color-scheme:light){.top{background:linear-gradient(180deg,rgb(238 241 248 / .7),rgb(238 241 248 / 0))}}
+
+/* the transparency slider in the panel */
+.glassrow{display:flex;align-items:center;gap:12px}
+.glassrow input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:30px;background:transparent;margin:0}
+.glassrow input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(90deg,var(--tint) 0 var(--p,72%),rgb(120 120 128 / .28) var(--p,72%))}
+.glassrow input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:24px;margin-top:-9px;border-radius:999px;background:#fff;box-shadow:0 2px 8px rgb(0 0 0 / .25),inset 0 1px 0 #fff}
+.glassrow svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--ink2);stroke-width:1.8}
+
+/* bookmarks page cards: poster with a glass caption */
+.grid .card{overflow:hidden;padding:0}
+.grid .cover{border-radius:20px 20px 0 0}
+.chip.site,.chip.pct{-webkit-backdrop-filter:blur(14px) saturate(180%);backdrop-filter:blur(14px) saturate(180%);background:rgb(20 20 24 / .45)!important;border:1px solid rgb(255 255 255 / .18);border-radius:999px!important;padding:5px 9px!important}
+.chip.pct{background:rgb(10 132 255 / .75)!important}
+.toast{background:rgb(30 30 36 / .55)!important;-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid rgb(255 255 255 / .18);box-shadow:inset 0 1px 0 rgb(255 255 255 / .25),0 10px 30px rgb(0 0 0 / .3);border-radius:999px!important}
+.find{background:transparent!important}
+.cover{border-radius:18px}
+
+@media (prefers-reduced-transparency:reduce){:root{--clear:0}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+[hidden]{display:none!important}

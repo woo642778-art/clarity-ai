@@ -55,29 +55,55 @@
  function isChapter(){if(novelBox())return true;if(R.landing(location.href))return false;const {loaded,all}=chapterImages();const total=loaded.reduce((s,i)=>s+i.getBoundingClientRect().height,0);
   return (loaded.length>=3&&total>innerHeight*2.2)||(loaded.length>=1&&all.length>=4&&total>innerHeight*.6);}
  function lca(list){let path=[];for(let n=list[0];n;n=n.parentElement)path.push(n);for(const el of list.slice(1)){path=path.filter(p=>p.contains(el));}return path[0]||document.body;}
+ /* 5.30.0: newtoki's 다음화 is an arrow icon with no text (<a id="goNextBtn" alt="다음화"><i data-original-title="다음화">), and its
+    pages also carry slider arrows (owl-next, swiper-button-next) and comment pages: a button's own words (text, alt, title, aria-label,
+    its icon's title) count most, an id or class that says next/prev less, and arrows in sliders, carousels, page lists or comments not
+    at all. A link to another page of the site counts more than a button. */
+ const NAVX='[class*="owl" i],[class*="swiper" i],[class*="slick" i],[class*="carousel" i],[class*="slide" i],[class*="pag" i],[id*="pag" i],[id*="comment" i],[class*="comment" i],[id*="bo_vc" i],[data-clarity-ad],[data-clarity-adgap]';
  function navEl(kind){const re=NAV[kind],els=[...document.querySelectorAll('a[href],button,[role=button],[onclick],a[rel]')].filter(e=>!e.closest('[data-cq-host]'));
-  const rel=els.find(e=>(e.getAttribute('rel')||'').toLowerCase()===kind);if(rel)return rel;
-  const score=e=>{const t=[(e.textContent||'').trim().slice(0,30),e.getAttribute('aria-label'),e.getAttribute('title'),e.id,typeof e.className==='string'?e.className:''].filter(Boolean).join(' ');if(!re.test(t))return -1;if(kind!=='list'&&/(?:목록|list)/i.test(t))return -1;const h=e.getAttribute('href')||'';if(/^#?$/.test(h)&&!e.getAttribute('onclick')&&e.tagName==='A')return 0;if(h&&R.page(new URL(h,location.href).href)===R.page(location.href))return -1;return (e.textContent||'').trim().length<=12?3:1;};
-  let best=null,bs=0;for(const e of els){const s=score(e);if(s>bs){bs=s;best=e;}}return best;}
- function press(kind){const el=navEl(kind);if(!el){toast(kind==='next'?'다음화가 없습니다':kind==='prev'?'이전화가 없습니다':'목록을 찾지 못했습니다');return;}stopAuto();el.click();}
+  const rel=els.find(e=>(e.getAttribute('rel')||'').toLowerCase()===kind&&e.tagName==='A');if(rel)return rel;
+  const words=e=>[(e.textContent||'').trim().slice(0,30),e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('alt'),...[...e.querySelectorAll('[title],[data-original-title],[aria-label],img[alt]')].slice(0,3).map(x=>x.getAttribute('title')||x.getAttribute('data-original-title')||x.getAttribute('aria-label')||x.getAttribute('alt'))].filter(Boolean).join(' ');
+  const ID={next:/(?:^|[-_\s])(?:go)?next(?:[-_]?(?:btn|button|ep|episode|chapter|chap|toon|link))?(?:$|[-_\s])|gonext|nextbtn|btn[-_]?next/i,prev:/(?:^|[-_\s])(?:go)?prev(?:ious)?(?:[-_]?(?:btn|button|ep|episode|chapter|chap|toon|link))?(?:$|[-_\s])|goprev|prevbtn|btn[-_]?prev/i,list:/(?:^|[-_\s])(?:go)?list(?:[-_]?(?:btn|button))?(?:$|[-_\s])/i};
+  const score=e=>{const w=words(e),idc=[e.id,typeof e.className==='string'?e.className:''].filter(Boolean).join(' ');let s=0;
+   if(re.test(w))s=6;else if(ID[kind].test(idc))s=/^(?:go)?(?:next|prev|list)/i.test(e.id||'')?6:2;else if(re.test(idc))s=1;else return -1;
+   if(kind!=='list'&&/(?:목록|list)/i.test(w))return -1;if(e.closest(NAVX))return -1;
+   const h=e.getAttribute('href')||'';if(/^#/.test(h)||/^javascript:/i.test(h)||(!h&&e.tagName==='A')){if(!e.getAttribute('onclick')&&e.tagName==='A')return 0;if(/^#./.test(h))return -1;return s-1;}
+   if(h){let u;try{u=new URL(h,location.href);}catch{return -1;}if(R.page(u.href)===R.page(location.href))return -1;s+=u.origin===location.origin?2:-3;}
+   return s+((e.textContent||'').trim().length<=12?1:0);};
+  let best=null,bs=0;for(const e of els){const s=score(e);if(s>bs){bs=s;best=e;}}if(best)return best;
+  /* 5.30.0: no button: the site's episode menu (<select> of episodes with this one chosen) gives the next one */
+  return kind==='list'?null:episodeSelect(kind);}
+ function episodeSelect(kind){for(const sel of document.querySelectorAll('select')){if(sel.closest('[data-cq-host]'))continue;const o=[...sel.options];if(o.length<3||o.filter(x=>EPRE.test(x.textContent||'')||/\d+\s*(?:화|회)/.test(x.textContent||'')).length<o.length*.6)continue;
+   const i=sel.selectedIndex;if(i<0)continue;const num=x=>{const m=/(\d+(?:\.\d+)?)\s*(?:화|회)/.exec(x.textContent||'')||/(\d+)/.exec(x.textContent||'');return m?+m[1]:NaN;};const desc=num(o[0])>num(o[o.length-1]);
+   const j=(kind==='next')===desc?i-1:i+1;const t=o[j];if(!t)return null;let href='';try{if(/^(?:https?:|\/)/.test(t.value))href=new URL(t.value,location.href).href;}catch{}
+   const a=document.createElement('a');a.textContent=clean2(t.textContent);if(href)a.href=href;else a.onclick=()=>{sel.value=t.value;sel.dispatchEvent(new Event('change',{bubbles:true}));};return a;}return null;}
+ const clean2=s=>String(s||'').replace(/\s+/g,' ').trim();
+ function press(kind){const el=navEl(kind);if(!el){toast(kind==='next'?'다음화가 없습니다':kind==='prev'?'이전화가 없습니다':'목록을 찾지 못했습니다');return;}stopAuto();/* 5.30.0: the episode menu's choice is not in the page */if(!el.isConnected&&el.href)location.href=el.href;else el.click();}
 
+ /* 5.30.0: 유리 투명도 (settings.glass530): one CSS variable on the page's root that every Clarity layer reads */
+ (()=>{const put=v=>{const n=Number.isFinite(+v)?Math.max(0,Math.min(100,+v)):72;try{document.documentElement.style.setProperty('--clarity-clear',String(n/100));}catch{}};
+  store('get',['settings']).then(v=>put(v?.settings?.glass530)).catch(()=>{});api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings)put(c.settings.newValue?.glass530);});
+  globalThis.ClarityGlass530={fill:'background:linear-gradient(180deg,rgb(255 255 255/calc(.16 - .08*var(--clarity-clear,.72))),rgb(255 255 255/calc(.06 - .04*var(--clarity-clear,.72)))),rgb(16 16 22/calc(.66 - .4*var(--clarity-clear,.72)));border:1px solid rgb(255 255 255/calc(.1 + .08*var(--clarity-clear,.72)));box-shadow:inset 0 1px 0 rgb(255 255 255/calc(.2 + .2*var(--clarity-clear,.72))),0 12px 40px rgba(0,0,0,.38);-webkit-backdrop-filter:blur(calc(30px - 12px*var(--clarity-clear,.72))) saturate(190%);backdrop-filter:blur(calc(30px - 12px*var(--clarity-clear,.72))) saturate(190%)'};})();
  /* ---------------- shared visual language ---------------- */
  const CSS=`:host{all:initial}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
  .ui{position:fixed;inset:0;pointer-events:none;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Apple SD Gothic Neo",system-ui,sans-serif;color:#f2f2f2;-webkit-font-smoothing:antialiased}
- .glass{background:linear-gradient(180deg,rgba(38,38,42,.62),rgba(18,18,22,.58));border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 40px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(22px) saturate(1.2);backdrop-filter:blur(22px) saturate(1.2)}
- .chip{display:inline-flex;align-items:center;height:30px;padding:0 14px;border-radius:999px;font-size:12px;letter-spacing:.01em;color:rgba(255,255,255,.82)}
- .pill{display:flex;align-items:center;gap:14px;height:54px;padding:0 20px;border-radius:999px;font-size:14px;color:rgba(255,255,255,.88)}
+ /* 5.30.0: Liquid Glass in the manner of iOS 27: see-through (설정 > 유리 투명도 sets --clarity-clear), a bright upper rim, soft depth */
+ .glass{--c:var(--clarity-clear,.72);background:linear-gradient(180deg,rgb(255 255 255/calc(.16 - .08*var(--c))),rgb(255 255 255/calc(.06 - .04*var(--c)))),rgb(16 16 22/calc(.62 - .4*var(--c)));border:1px solid rgb(255 255 255/calc(.1 + .08*var(--c)));box-shadow:inset 0 1px 0 rgb(255 255 255/calc(.2 + .2*var(--c))),inset 0 -1px 0 rgb(255 255 255/.05),0 12px 40px rgba(0,0,0,.38);-webkit-backdrop-filter:blur(calc(30px - 12px*var(--c))) saturate(190%);backdrop-filter:blur(calc(30px - 12px*var(--c))) saturate(190%)}
+ .chip{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:600;letter-spacing:-.01em;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s cubic-bezier(.3,1.5,.5,1)}.chip:active{transform:scale(.94)}
+ .pill{display:flex;align-items:center;gap:14px;height:56px;padding:0 20px;border-radius:999px;font-size:14px;font-weight:500;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
  .pill .k{min-width:62px;font-weight:400}.pill .v{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.9)}
  .track{position:relative;flex:1;height:30px;display:flex;align-items:center;justify-content:space-between;touch-action:none;cursor:pointer}
  .track i{width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,.26)}
  .track b{position:absolute;top:6px;width:2px;height:18px;border-radius:1px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.55);transform:translateX(-1px)}
- .round{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);background:rgba(40,40,44,.6);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;cursor:pointer}
+ .round{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:0;background:rgb(255 255 255/.08);box-shadow:inset 0 1px 0 rgb(255 255 255/.2);color:#fff;cursor:pointer;transition:transform .22s cubic-bezier(.3,1.5,.5,1),background .2s}.round:active{transform:scale(.9);background:rgb(255 255 255/.2)}
  .round:disabled{opacity:.35}.round svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
- .main{width:76px;height:76px;background:#f4f4f4;color:#111;border:0;box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 0 6px rgba(255,255,255,.04)}.main svg{width:22px;height:22px;stroke-width:1.8}
- .dock{display:flex;align-items:center;gap:14px;padding:6px;border-radius:999px}
+ .main{width:72px;height:72px;background:linear-gradient(180deg,rgb(255 255 255/.96),rgb(235 235 240/.9));color:#111;border:0;box-shadow:inset 0 1px 0 #fff,0 8px 26px rgba(0,0,0,.4)}.main svg{width:24px;height:24px;stroke-width:1.8}
+ .dock{display:flex;align-items:center;gap:16px;padding:7px 9px;border-radius:999px}
  button{font:inherit}
  .fade{transition:opacity .35s ease,transform .35s ease}.hide{opacity:0;transform:translateY(8px);pointer-events:none!important}
- .toast{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);padding:10px 16px;border-radius:999px;font-size:13px;pointer-events:none}`;
+ .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);padding:11px 18px;border-radius:999px;font-size:14px;font-weight:600;pointer-events:none;transition:opacity .3s}
+ .track b{width:30px!important;height:22px!important;top:4px!important;border-radius:999px!important;background:#fff!important;box-shadow:0 2px 8px rgba(0,0,0,.3),inset 0 1px 0 #fff!important;transform:translateX(-15px)!important}
+ .track i{width:4px;height:4px;background:rgb(255 255 255/.35)}`;
  const ICON={prev:'<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',next:'<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',play:'<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>',list:'<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>'};
  function mount(){host=document.createElement('div');host.setAttribute('data-cq-host','');host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;z-index:2147483640!important;pointer-events:none!important;';root=host.attachShadow({mode:'closed'});const st=document.createElement('style');st.textContent=CSS;root.append(st);document.documentElement.append(host);
   for(const t of ['click','touchstart','touchend','mousedown','mouseup','pointerdown','pointerup'])host.addEventListener(t,e=>{e.stopPropagation();},{passive:true});}
@@ -337,7 +363,48 @@
  .sk-epx .b{font-size:13px;color:#8b90a0;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .sk-epx .p{display:inline-block;margin-left:6px;height:20px;line-height:20px;padding:0 8px;border-radius:10px;background:#ff5a5f;color:#fff;font-size:11px;font-weight:700}
  .sk-chev{color:#6b7080;font-size:20px;flex:none}
- .sk-moreeps{display:block;width:calc(100% - 24px);margin:10px 12px 0;height:50px;border-radius:16px;border:0;background:#1f232c;color:#dfe2ea;font-size:15px;font-weight:700;cursor:pointer}`;
+ .sk-moreeps{display:block;width:calc(100% - 24px);margin:10px 12px 0;height:50px;border-radius:16px;border:0;background:#1f232c;color:#dfe2ea;font-size:15px;font-weight:700;cursor:pointer}
+ /* 5.30.0: Liquid Glass (iOS 27): the page floats over a blurred field made from the works' own covers; panels are see-through
+    glass with a bright rim (설정 > 유리 투명도), the bars float, the tab bar is a capsule with 검색 inside it, selections are raised lozenges */
+ .sk{--c:var(--clarity-clear,.72);--gf:rgb(255 255 255/calc(.13 - .075*var(--c)));--gf2:rgb(255 255 255/calc(.18 - .09*var(--c)));--rim:rgb(255 255 255/calc(.14 + .16*var(--c)));--edge:rgb(255 255 255/calc(.07 + .07*var(--c)));--blur:blur(calc(30px - 12px*var(--c))) saturate(190%);--tint:#0a84ff;--ink2:rgb(235 235 245/.62);background:#06070b;color:#f5f5f7}
+ .sk-amb{position:absolute;inset:-14%;background:#0b0c12 center/cover no-repeat;filter:blur(72px) saturate(1.8) brightness(.6);transform:translateZ(0)}
+ .sk-amb2{position:absolute;inset:0;background:radial-gradient(90% 55% at 0% 0%,rgb(10 132 255/.26),transparent 60%),radial-gradient(80% 50% at 100% 8%,rgb(191 90 242/.2),transparent 60%),radial-gradient(100% 60% at 50% 112%,rgb(48 209 88/.13),transparent 62%),linear-gradient(180deg,rgb(6 7 11/.2),rgb(6 7 11/.66))}
+ .sk-scroll{padding-bottom:calc(116px + env(safe-area-inset-bottom))}
+ .sk-top{background:linear-gradient(180deg,rgb(6 7 11/.74),rgb(6 7 11/.4) 70%,rgb(6 7 11/0));-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent);padding-bottom:12px}
+ .sk-logo{font-size:25px;letter-spacing:-.035em}.sk-logo i{background:var(--tint)}
+ .sk-ib,.sk-orig{background:var(--gf2);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--rim),0 4px 14px rgb(0 0 0/.22);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);color:#fff}
+ .sk-ib{width:44px;height:44px}.sk-orig{height:44px;border-radius:22px;font-weight:700;color:#f5f5f7}
+ .sk-tabs{margin:6px 0 0;padding:4px;gap:2px;border:1px solid var(--edge);border-radius:999px;background:var(--gf);box-shadow:inset 0 1px 0 var(--rim)}
+ .sk-tab{padding:9px 14px;font-size:15px;border:0;border-radius:999px;color:var(--ink2);transition:background .25s,color .25s}
+ .sk-tab.on{color:#fff;background:rgb(255 255 255/.17);box-shadow:inset 0 1px 0 rgb(255 255 255/.32),0 2px 10px rgb(0 0 0/.2)}
+ .sk-chips{padding:12px 14px 4px}
+ .sk-chip,.sk-f,.sk-pages button,.sk-dmore,.sk-tag,.sk-badge,.sk-moreeps,.sk-btn{background:var(--gf);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--rim);color:#f2f2f7}
+ .sk-chip.on,.sk-f.on,.sk-sort button.on,.sk-seg button.on,.sk-pages button.on{background:rgb(255 255 255/.92);color:#111;border-color:transparent;box-shadow:0 2px 12px rgb(0 0 0/.28),inset 0 1px 0 #fff}
+ .sk-search input{background:var(--gf2);border:1px solid var(--edge);border-radius:999px;box-shadow:inset 0 1px 0 var(--rim)}.sk-search button{border-radius:999px;background:var(--tint)}
+ .sk-sec,.sk-cont,.sk-fp,.sk-rb,.sk-eps,.sk-li,.sk-stat{background:var(--gf);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--rim),0 14px 34px rgb(0 0 0/.16)}
+ .sk-sec,.sk-cont,.sk-fp,.sk-rb{border-radius:30px}.sk-eps{border-radius:26px}.sk-stat{border-radius:22px}.sk-li{border-radius:22px}
+ .sk-sh .t{border-left:0;padding-left:2px;font-size:21px;letter-spacing:-.025em}
+ .sk-more{background:none;border:0;box-shadow:none;color:var(--tint);font-size:15px;padding:6px 2px}
+ .sk-card{background:var(--gf);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--rim),0 8px 22px rgb(0 0 0/.14);border-radius:20px}
+ .sk-cf b{color:#ff6961}.sk-cs,.sk-cf,.sk-eph .t small,.sk-epx .b,.sk-stat span,.sk-crumb,.sk-fl,.sk-cont .e{color:var(--ink2)}
+ .sk-btn.pri,.sk-apply,.sk-go,.sk-badge.hot,.sk-search button{background:linear-gradient(180deg,rgb(64 156 255/.94),rgb(10 120 245/.9));border:1px solid rgb(255 255 255/.25);box-shadow:inset 0 1px 0 rgb(255 255 255/.45),0 8px 22px rgb(10 132 255/.34);color:#fff}
+ .sk-btn{border-radius:999px;height:54px}.sk-btn .n{border-radius:999px;background:rgb(0 0 0/.18)}
+ .sk-bar2{background:rgb(255 255 255/.14)}.sk-bar2 b,.sk-epx .p{background:var(--tint)}.sk-cnt b{color:var(--tint)}
+ .sk-sort,.sk-seg{background:var(--gf);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--rim);border-radius:999px}.sk-sort button,.sk-seg button{border-radius:999px;color:#e5e5ea}
+ .sk-fp .sk-fg{border-top-color:var(--edge)}.sk-f{border-radius:999px}
+ .sk-ep{border-bottom-color:rgb(255 255 255/.06)}.sk-ep.read{border-left-color:#30d158}.sk-ep.last{background:rgb(10 132 255/.12)}.sk-ept{border-radius:14px}
+ .sk-hero .fade{background:linear-gradient(180deg,rgb(6 7 11/0) 0%,rgb(6 7 11/.25) 60%,rgb(6 7 11/0) 100%)}.sk-hcv{border-radius:24px;box-shadow:0 22px 50px rgb(0 0 0/.55),0 0 0 1px rgb(255 255 255/.12)}
+ .sk-pt{font-size:34px;letter-spacing:-.035em}
+ .sk-nav{left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));height:66px;padding:5px;border-radius:999px;background:rgb(22 22 28/calc(.74 - .3*var(--c)));-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--rim),0 14px 40px rgb(0 0 0/.45);justify-content:space-between;gap:2px}
+ .sk-nav button{text-shadow:0 1px 2px rgb(0 0 0/.35);height:54px;border-radius:999px;gap:3px;font-size:10.5px;font-weight:600;color:var(--ink2);transition:background .25s,color .25s}
+ .sk-nav button svg{width:23px;height:23px}
+ .sk-nav button.on{color:var(--tint);background:rgb(255 255 255/.13);box-shadow:inset 0 1px 0 rgb(255 255 255/.2)}
+ .sk-nav .home{flex:1;width:auto;height:54px;background:none;color:var(--ink2);margin:0;transform:none;box-shadow:none}.sk-nav .home svg{width:23px;height:23px;fill:none;stroke:currentColor}
+ .sk-nav .home.on{color:var(--tint);background:rgb(255 255 255/.13);box-shadow:inset 0 1px 0 rgb(255 255 255/.2)}
+ .sk-fab{width:46px;height:46px;right:16px;background:var(--gf2);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--rim),0 8px 22px rgb(0 0 0/.35);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+ .sk-fab svg{width:20px;height:20px}.sk-fab.u{bottom:calc(146px + env(safe-area-inset-bottom))}.sk-fab.d{bottom:calc(90px + env(safe-area-inset-bottom))}
+ .sk-up{background:#ff453a}.sk-19{background:#ff453a}
+ .sk-card:active,.sk-li:active,.sk-btn:active,.sk-chip:active,.sk-f:active{transform:scale(.97)}.sk-card,.sk-li,.sk-btn,.sk-chip,.sk-f{transition:transform .22s cubic-bezier(.3,1.5,.5,1)}`;
  const SKI={search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',home:'<svg viewBox="0 0 24 24"><path d="M3 11.5L12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
   pic:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',book:'<svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
   doc:'<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>',film:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></svg>',
@@ -471,7 +538,8 @@
  /* the frame shared by the browse and work pages: the bar (site name, search, 원래 화면), the site's menu, the bottom bar */
  function skFrame(opt={}){document.documentElement.classList.add('clarity-quiet-home');mount();neutralTab();
   style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent='html.clarity-quiet-home,html.clarity-quiet-home body{overflow:hidden!important}';document.head.append(style);
-  const st=mk('style');st.textContent=SK;root.append(st);const sk=mk('div','sk'),sc=mk('div','sk-scroll'),top=mk('div','sk-top');sk.append(sc);sc.append(top);
+  const st=mk('style');st.textContent=SK;root.append(st);const sk=mk('div','sk'),sc=mk('div','sk-scroll'),top=mk('div','sk-top'),amb=mk('div','sk-amb');sk.append(amb,mk('div','sk-amb2'),sc);sc.append(top);
+  const ambient=src=>{if(src&&!amb.style.backgroundImage)amb.style.backgroundImage=`url("${String(src).replace(/"/g,'%22')}")`;};
   const bar=mk('div','sk-bar'),logo=mk('button','sk-logo',siteName());logo.type='button';logo.append(mk('i'));logo.onclick=()=>{location.href=location.origin+'/';};
   const sf=searchFormEl(),sb=mk('button','sk-ib');sb.type='button';sb.setAttribute('aria-label','검색');sb.innerHTML=SKI.search;const orig=mk('button','sk-orig','원래 화면');orig.type='button';orig.onclick=goSite;
   /* 5.29.0: the site's own 로그인 / 마이페이지 */const acct=[...document.querySelectorAll('a[href]')].find(a=>!a.closest('[data-cq-host]')&&/^(?:로그인|마이페이지|내\s*정보|회원\s*정보|my\s*page)$/i.test(clean(a.textContent))&&a.origin===location.origin);
@@ -481,9 +549,11 @@
    f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim();if(!v)return;const x=sf.querySelector('input[type=search],input[name=stx],input[name=q],input[name=keyword],input[name=search],input[name=sch],input[type=text]');x.value=v;if(sf.requestSubmit)sf.requestSubmit();else sf.submit();};}
   const tabs=siteTabs();if(tabs.length>=2){const tr=mk('div','sk-tabs');for(const x of tabs){const b=mk('button','sk-tab'+(x.on?' on':''));b.type='button';b.innerHTML=tabIcon2(x.t);b.append(x.t);b.onclick=()=>{location.href=x.href;};tr.append(b);}top.append(tr);requestAnimationFrame(()=>tr.querySelector('.on')?.scrollIntoView({inline:'center',block:'nearest'}));}
   {const cur=tabs.find(x=>x.on),subs=cur?subTabs(cur):[];/* shown in the filter panel instead */if(opt.skip&&subs.filter(x=>opt.skip.has(x.t)).length>=2)subs.length=0;if(subs.length>=2){const tr=mk('div','sk-chips');for(const x of subs){const b=mk('button','sk-chip'+(x.on?' on':''),x.t);b.type='button';b.onclick=()=>{location.href=x.href;};tr.append(b);}top.append(tr);}}
-  const nav=mk('div','sk-nav'),pick=tabs.filter(x=>!/^(?:홈|메인|home|main)$/i.test(x.t)).slice(0,4),half=Math.ceil(pick.length/2);
+  /* 5.30.0: the iOS 27 tab bar: one floating capsule, 홈 first, the site's menus, and 검색 inside the bar */
+  const nav=mk('div','sk-nav'),pick=tabs.filter(x=>!/^(?:홈|메인|home|main)$/i.test(x.t)).slice(0,sf?3:4);
   const nb=x=>{const b=mk('button',x.on?'on':'');b.type='button';b.innerHTML=tabIcon(x.t);b.append(mk('span',null,x.t));b.onclick=()=>{location.href=x.href;};return b;};
-  pick.slice(0,half).forEach(x=>nav.append(nb(x)));const hb=mk('button','home');hb.type='button';hb.setAttribute('aria-label','홈');hb.innerHTML=SKI.home;hb.onclick=()=>{location.href=location.origin+'/';};nav.append(hb);pick.slice(half).forEach(x=>nav.append(nb(x)));
+  const atHome=/^\/(?:index\.\w+|home|main)?\/?$/i.test(location.pathname)&&!location.search;const hb=mk('button','home'+(atHome?' on':''));hb.type='button';hb.setAttribute('aria-label','홈');hb.innerHTML=SKI.homeS;hb.append(mk('span',null,'홈'));hb.onclick=()=>{location.href=location.origin+'/';};nav.append(hb);
+  pick.forEach(x=>nav.append(nb(x)));if(sf){const sbn=mk('button');sbn.type='button';sbn.innerHTML=SKI.search;sbn.append(mk('span',null,'검색'));sbn.onclick=()=>{sc.scrollTo({top:0,behavior:'smooth'});sb.click();};nav.append(sbn);}
   sk.append(nav);
   /* 5.29.0: to the top and to the bottom of a long page */const fu=mk('button','sk-fab u off'),fd=mk('button','sk-fab d off');fu.type=fd.type='button';fu.innerHTML=SKI.up;fd.innerHTML=SKI.down;fu.setAttribute('aria-label','맨 위로');fd.setAttribute('aria-label','맨 아래로');
   fu.onclick=()=>sc.scrollTo({top:0,behavior:'smooth'});fd.onclick=()=>sc.scrollTo({top:sc.scrollHeight,behavior:'smooth'});sk.append(fu,fd);
@@ -492,7 +562,7 @@
   // the place in the page is kept when coming back
   const key='cq-sk:'+R.page(location.href);let t=0;sc.addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>{try{sessionStorage.setItem(key,String(Math.round(sc.scrollTop)));}catch{}},150);},{passive:true});
   const restore=()=>{try{const y=+sessionStorage.getItem(key)||0;if(y)sc.scrollTop=y;}catch{}};
-  return {sk,sc,restore};}
+  return {sk,sc,restore,ambient};}
  const openCard=c=>{const h=c.a.getAttribute('href')||'';if(/^javascript:/i.test(h))c.a.click();else location.href=c.url;};
  const foot=c=>{if(!c.ep&&!c.date)return null;const f=mk('div','sk-cf');f.append(mk('b',null,c.ep?c.ep+'화':''),mk('span',null,c.date||''));return f;};
  const cardEl=(c,rank)=>{const b=mk('button','sk-card');b.type='button';const cv=mk('div','sk-cv');cv.append(pic(c.src));if(c.up)cv.append(mk('span','sk-up','UP'));if(c.adult)cv.append(mk('span','sk-19','19'));if(c.rate){const r=mk('span','sk-rate');r.append(mk('i',null,'★'),c.rate);cv.append(r);}if(rank)cv.append(mk('span','sk-rank',String(rank)));
@@ -503,7 +573,7 @@
   const home=/^\/(?:index\.\w+|home|main)?\/?$/i.test(location.pathname)&&!location.search;const [hist,bms]=home?await Promise.all([R.load(location.origin).catch(()=>({rows:[]})),R.bookmarks().catch(()=>[])]):[{rows:[]},[]];
   /* 5.29.0: a category page: its title, the site's filters, 총 N개 with the sort order, its works as a grid or a list */
   const cat=home?null:(()=>{const cards=secs.flatMap(s=>s.cards),groups=filterGroups(cards,siteTabs());return {groups,skip:new Set(groups.filter(g=>!g.sort).flatMap(g=>g.items.map(x=>x.t)))};})();
-  const {sc,restore}=skFrame(cat?{skip:cat.skip}:{});
+  const {sc,restore,ambient}=skFrame(cat?{skip:cat.skip}:{});ambient(secs.flatMap(x=>x.cards).find(c=>c.src)?.src);
   if(cat){const main=secs.reduce((a,b)=>b.cards.length>a.cards.length?b:a),tabs=siteTabs(),cur=tabs.find(x=>x.on),filters=cat.groups.filter(g=>!g.sort),sort=cat.groups.find(g=>g.sort);
    const pickT=filters.flatMap(g=>g.items.filter(x=>x.on&&!x.all&&x.t!=='전체')).map(x=>x.t)[0];const ttl=main.t||pickT||(cur?cur.t:'')||'작품 목록';
    const ph=mk('div','sk-ph'),pl=mk('div');pl.style.cssText='flex:1;min-width:0';if(cur&&cur.t!==ttl)pl.append(mk('div','sk-crumb','홈 › '+cur.t));pl.append(mk('div','sk-pt',ttl));
@@ -548,7 +618,7 @@
   const title=clean((document.querySelector('meta[property="og:title"]')?.content)||h?.textContent||document.title).replace(/\s*[-|–>]\s*[^-|–>]*$/,'').slice(0,60)||'작품';
   const num=e=>{const m=/(\d+(?:\.\d+)?)\s*(?:화|회|話|편)/.exec(e.text)||/(\d+(?:\.\d+)?)/.exec(e.text);return m?parseFloat(m[1]):NaN;};
   const asc=eps.length>1&&num(eps[0])<num(eps[eps.length-1]);let order='new';const newest=asc?eps[eps.length-1]:eps[0],oldest=asc?eps[0]:eps[eps.length-1];
-  const {f,desc}=workMeta(cover,eps);const {sc,restore}=skFrame();
+  const {f,desc}=workMeta(cover,eps);const {sc,restore,ambient}=skFrame();ambient(cover);
   const go=e=>{const href=e.a.getAttribute('href')||'';if(/^javascript:/i.test(href)||!href)e.a.click();else location.href=e.url;};
   const hero=mk('div','sk-hero');if(cover){const bg=mk('div','bg');bg.style.backgroundImage=`url("${cover.replace(/"/g,'%22')}")`;hero.append(bg);}hero.append(mk('div','fade'));const inn=mk('div','in');hero.append(inn);
   const hc=mk('div','sk-hcv');if(cover)hc.append(pic(cover));inn.append(hc);
@@ -600,7 +670,7 @@
  /* 5.18.0: 문제 해결 > 조용한 화면 진단 */
  api.runtime?.onMessage?.addListener((m,sn,reply)=>{if(m?.type!=='clarity518-quiet-diag')return;const run=async()=>{const st=(await store('get',['settings']))?.settings||{};const {loaded,all}=chapterImages();
    const imgs=[...document.images].filter(i=>!i.closest('[data-cq-host]'));const desc=i=>{const r=i.getBoundingClientRect();const data=[...i.attributes].filter(a=>/^data-/.test(a.name)).map(a=>a.name+(looksImg(a.value)?'=img':'')).slice(0,3).join(',');return `${Math.round(r.width)}x${Math.round(r.height)} nat ${i.naturalWidth}x${i.naturalHeight} src=${(i.getAttribute('src')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,40)}${data?' ['+data+']':''}`;};
-   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.29.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 뉴토끼 자동=${autoQ(st)} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
+   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.30.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 뉴토끼 자동=${autoQ(st)} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
     `상태: 실행=${on} · 모드=${mode||'-'}${document.documentElement.classList.contains('clarity-quiet-text')?' (글)':''} · 재시도=${tries}/${late}`,`소설 본문: ${(()=>{const n=novelBox();return n?`${n.opaque?'글자를 읽을 수 없는 본문 영역':n.chars+'/'+n.all+'자'} (${n.box.tagName.toLowerCase()}${n.box.id?'#'+n.box.id:''}${typeof n.box.className==='string'&&n.box.className.trim()?'.'+n.box.className.trim().split(/\s+/)[0]:''})`:(()=>{let all=0;const tot=new Map();const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let x=tw.nextNode();x;x=tw.nextNode()){const len=x.textContent.replace(/\s+/g,'').length;if(len<2)continue;all+=len;const pe=x.parentElement;if(pe)tot.set(pe,(tot.get(pe)||0)+len);}const top=[...tot.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,v])=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/)[0]:'')+' '+v);return `찾지 못함 (전체 글자 ${all}, 글이 많은 곳: ${top.join(' / ')})`;})();})()}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
     ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];
    /* 5.18.1: pictures that are not <img> (canvas, background images, frames), the biggest picture containers, and the comments */
@@ -635,7 +705,7 @@
     text, fully on screen, every picture loaded), a card counts down 3 seconds and then opens the site's next chapter. Scrolling back
     up or 취소 stops it; 지금 보기 goes at once. Works with and without the quiet view; setting 다 보면 다음 화 (on by default). The
     next chapter is opened by its address, not by a click, so a site that turns clicks into ad pop-ups cannot hijack it. */
- (()=>{let enabled=true,host=null,timer=0,shownY=0,dismissY=-1,lastY=scrollY,downAt=0,chap=null,chapT=0,checkT=0,holdT=0,why='아직 확인 안 함',goneDown=false,shownAt=0;const born=performance.now();
+ (()=>{let enabled=true,host=null,timer=0,shownY=0,shownAt0=0,dismissY=-1,lastY=scrollY,downAt=0,chap=null,chapT=0,checkT=0,holdT=0,why='아직 확인 안 함',goneDown=false,shownAt=0;const born=performance.now();
   store('get',['settings']).then(v=>{const st=v?.settings||{};enabled=st.autoNext525!==false&&st.enabled!==false;});
   api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const st=c.settings.newValue||{};enabled=st.autoNext525!==false&&st.enabled!==false;if(!enabled)close();}});
   const nextEl=()=>{const el=navEl('next');if(!el)return null;const h=el.getAttribute('href')||'';if(h&&!/^(#|javascript:)/i.test(h)){try{if(R.page(new URL(h,location.href).href)===R.page(location.href))return null;}catch{return null;}}return el;};
@@ -648,16 +718,16 @@
   function show(){if(host||!enabled||document.hidden)return false;const el=nextEl();if(!el){why='다음화 링크 없음';return false;}if(globalThis.ClarityTTS521?.state?.().playing){why='듣기 재생 중';return false;}why='카드 표시';shownAt=Date.now();globalThis.__cqControls527?.(false);
    host=document.createElement('div');host.setAttribute('data-cq-host','');host.style.cssText='all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2147483647;pointer-events:none';
    const sh=host.attachShadow({mode:'open'});sh.innerHTML=`<style>:host{all:initial}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-    .c{pointer-events:auto;margin:0 auto calc(18px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 32px));border-radius:22px;padding:16px 16px 14px;color:#f2f2f2;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;
-     background:linear-gradient(180deg,rgba(38,38,42,.78),rgba(18,18,22,.74));border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 40px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(22px) saturate(1.2);backdrop-filter:blur(22px) saturate(1.2);transform:translateY(12px);opacity:0;transition:transform .25s ease,opacity .25s ease}
-    .c.in{transform:none;opacity:1}.t{font-size:15px;font-weight:600;letter-spacing:-.01em}.s{font-size:12px;color:rgba(255,255,255,.6);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.14);margin:12px 0;overflow:hidden}.bar b{display:block;height:100%;width:0;background:#fff;transition:width .1s linear}
-    .r{display:flex;gap:8px}button{flex:1;height:40px;border-radius:12px;border:0;font:600 14px -apple-system,system-ui,sans-serif;cursor:pointer}.go{background:#f4f4f4;color:#111}.no{background:rgba(255,255,255,.1);color:#f2f2f2}</style>
+    .c{pointer-events:auto;margin:0 auto calc(14px + env(safe-area-inset-bottom));width:min(370px,calc(100vw - 24px));border-radius:30px;padding:18px 18px 16px;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.3);
+     ${globalThis.ClarityGlass530?.fill||'background:rgba(24,24,28,.8)'};transform:translateY(16px) scale(.96);opacity:0;transition:transform .42s cubic-bezier(.3,1.35,.5,1),opacity .25s ease}
+    .c.in{transform:none;opacity:1}.t{font-size:17px;font-weight:700;letter-spacing:-.02em}.s{font-size:13px;color:rgba(235,235,245,.66);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .bar{height:5px;border-radius:999px;background:rgba(255,255,255,.16);margin:14px 0;overflow:hidden}.bar b{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#5ac8fa,#0a84ff);transition:width .1s linear}
+    .r{display:flex;gap:10px}button{flex:1;height:48px;border-radius:999px;border:0;font:600 15px -apple-system,system-ui,sans-serif;cursor:pointer;transition:transform .2s cubic-bezier(.3,1.5,.5,1)}button:active{transform:scale(.95)}.go{background:linear-gradient(180deg,rgb(64 156 255/.96),rgb(10 120 245/.92));color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 18px rgba(10,132,255,.35)}.no{background:rgba(255,255,255,.12);color:#f5f5f7;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}</style>
     <div class="c"><div class="t">다음 화로 넘어갑니다 · <span class="n">3</span></div><div class="s"></div><div class="bar"><b></b></div><div class="r"><button class="no" type="button">취소</button><button class="go" type="button">지금 보기</button></div></div>`;
    sh.querySelector('.s').textContent=((el.textContent||el.getAttribute('title')||'').replace(/\s+/g,' ').trim()||'다음화').slice(0,40);
    (document.body||document.documentElement).append(host);requestAnimationFrame(()=>sh.querySelector('.c').classList.add('in'));
    sh.querySelector('.go').onclick=go;sh.querySelector('.no').onclick=()=>{dismissY=scrollY;close();};
-   shownY=scrollY;const t0=performance.now(),D=3000;timer=setInterval(()=>{if(!host)return;const k=Math.min(1,(performance.now()-t0)/D);sh.querySelector('.bar b').style.width=(k*100)+'%';sh.querySelector('.n').textContent=String(Math.max(1,Math.ceil((D-(performance.now()-t0))/1000)));if(k>=1)go();},100);return true;}
+   shownY=scrollY;shownAt0=performance.now();const t0=performance.now(),D=3000;timer=setInterval(()=>{if(!host)return;const k=Math.min(1,(performance.now()-t0)/D);sh.querySelector('.bar b').style.width=(k*100)+'%';sh.querySelector('.n').textContent=String(Math.max(1,Math.ceil((D-(performance.now()-t0))/1000)));if(k>=1)go();},100);return true;}
   /* 5.27.0: auto-scroll arriving at the end counts as the reader's own scrolling: if the last picture is still loading, the card comes once it is there */
   globalThis.__clarityAutoNext525=()=>{if(!enabled)return false;if(atEnd())return show();if(!isChap()||!nextEl())return false;goneDown=true;downAt=performance.now();clearTimeout(checkT);checkT=setTimeout(()=>check(0),400);return true;};
   globalThis.__clarityAutoNextHold527=y=>{close();clearTimeout(checkT);checkT=0;dismissY=Math.max(0,y);holdT=performance.now()+2500;why='댓글로 이동함 (위로 한 화면 올리면 다시)';};
@@ -677,7 +747,7 @@
   document.addEventListener('load',e=>{if(e.target instanceof HTMLImageElement&&!host&&!checkT&&goneDown&&enabled&&dismissY<0)checkT=setTimeout(()=>check(0),150);},true);
   addEventListener('scroll',()=>{const y=scrollY;if(performance.now()-gestureAt<800){if(y>lastY+2){downAt=performance.now();goneDown=true;}else if(y<lastY-2&&!host)goneDown=y>innerHeight*.5&&goneDown;}lastY=y;
    /* 5.26.0: going on down well past the last picture means the reader is reading what is below it (comments, ratings): stop the countdown there. */
-   if(host){if(y<shownY-120)close();else if(y>shownY+innerHeight*.35){dismissY=y;close();}return;}if(dismissY>=0){/* still on its way down to the comments */if(performance.now()<holdT)return;if(y<dismissY-innerHeight)dismissY=-1;else return;}
+   if(host){/* 5.30.0: an iPhone flick keeps the page gliding past the end after the finger is off: only the reader's own drag on down, after the card came, means reading the comments */if(y<shownY-120&&gestureAt>shownAt0)close();else if(gestureAt>shownAt0+250&&(y>shownY+innerHeight*.35||(y>shownY+60&&y>=document.documentElement.scrollHeight-innerHeight-4))){dismissY=y;close();}return;}if(dismissY>=0){/* still on its way down to the comments */if(performance.now()<holdT)return;if(y<dismissY-innerHeight)dismissY=-1;else return;}
    if(!enabled)return;clearTimeout(checkT);checkT=setTimeout(()=>check(0),250);},{passive:true});
  })();
  /* 5.21.0: for the read-aloud player (tts-521.js): the novel text block and the site's own next-chapter link */
