@@ -41,6 +41,8 @@
   walk(document.body,null);
   let best=null,bd=-1;if(all>=1200)
   for(const [e,v] of tot){if(v<Math.max(1200,all*.6))continue;let d=0;for(let x=e;x;x=x.parentElement)d++;if(d>bd){bd=d;best=e;}}
+  /* 5.28.0: a work's episode list (number, date and views on each row) is text too, but full of episode links: not a chapter */
+  if(best&&[...best.querySelectorAll('a[href]')].filter(a=>EPRE.test(a.textContent||'')).length>=8)best=null;
   if(best){const r=best.getBoundingClientRect();if(r.height>innerHeight*.8)return {box:best,chars:tot.get(best),all};}
   // 5.19.2: novel text that is drawn without text the page can read (a closed shadow DOM, generated content): on a novel page, the
   // deepest tall block between the title and the comment area that holds no readable text and no pictures.
@@ -204,36 +206,250 @@
    const t=(a.textContent||a.getAttribute('title')||'').replace(/\s+/g,' ').trim();if(!t||t.length>80||!EPRE.test(t))continue;const k=R.page(u.href);if(!seen.has(k))seen.set(k,{a,url:k,text:t,g:group(u)});}
   const by=new Map();for(const e of seen.values())by.set(e.g,(by.get(e.g)||[]).concat(e));let best=[];for(const v of by.values())if(v.length>best.length)best=v;return best.length>=3&&best.length>=seen.size*.6?best:[];}
  function isHome(){if(R.landing(location.href))return true;const u=new URL(location.href);return !u.search&&/^\/(?:home|main|index|webtoons?|toons?|comics?|manga)?\/?$/i.test(u.pathname);}
+ /* ---------------- 5.28.0: clean site view ----------------
+    The quiet view's own pages for the parts of a site that are not a chapter: the site's home and category pages (browse) and a
+    work's page with its episodes (list), drawn as dark cards from what the page holds: the site's menu, its sections of works,
+    the work's cover, details and episodes. Nothing is fetched; the links are the site's own. 원래 화면 shows the site. */
+ const SK=`.sk{position:fixed;inset:0;background:#111318;color:#eef0f4;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;pointer-events:auto;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+ .sk *{box-sizing:border-box}.sk button{font-family:inherit;-webkit-appearance:none;appearance:none}
+ .sk-scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+ .sk-top{position:sticky;top:0;z-index:3;background:rgba(17,19,24,.94);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:calc(8px + env(safe-area-inset-top)) 14px 0}
+ .sk-bar{display:flex;align-items:center;gap:8px;height:50px}
+ .sk-logo{flex:1;min-width:0;border:0;background:none;color:#fff;text-align:left;font-size:22px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;padding:0}
+ .sk-logo i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff5a5f;margin-left:3px;vertical-align:2px}
+ .sk-ib{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:#1f232c;color:#e8eaf0;display:grid;place-items:center;cursor:pointer;padding:0}
+ .sk-ib svg,.sk-nav svg,.sk-btn svg,.sk-dmore svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ .sk-orig{flex:none;height:42px;border-radius:21px;border:0;background:#1f232c;color:#c9cdd6;font-size:13px;font-weight:600;padding:0 14px;cursor:pointer}
+ .sk-tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:2px -14px 0;padding:0 8px;border-bottom:1px solid rgba(255,255,255,.06)}
+ .sk-tabs::-webkit-scrollbar,.sk-row::-webkit-scrollbar{display:none}
+ .sk-tab{flex:none;padding:12px 11px 11px;font-size:16px;font-weight:700;color:#8f95a3;border:0;border-bottom:2px solid transparent;background:none;cursor:pointer;white-space:nowrap}
+ .sk-tab.on{color:#fff;border-bottom-color:#ff5a5f}
+ .sk-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:10px 14px 12px}.sk-chips::-webkit-scrollbar{display:none}
+ .sk-chip{flex:none;height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:#1a1d24;color:#aeb3bf;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}.sk-chip.on{background:#fff;color:#111;border-color:#fff}
+ .sk-search{display:none;gap:8px;padding:2px 0 12px}.sk-search.on{display:flex}
+ .sk-search input{flex:1;min-width:0;height:44px;border-radius:14px;border:0;background:#1f232c;color:#fff;padding:0 14px;font-size:16px;outline:0}
+ .sk-search button{height:44px;border-radius:14px;border:0;background:#ff5a5f;color:#fff;font-size:15px;font-weight:700;padding:0 16px;cursor:pointer}
+ .sk-sec{margin:14px 12px 0;background:#181b22;border-radius:22px;padding:16px 0 16px}
+ .sk-sh{display:flex;align-items:center;gap:10px;padding:0 16px 14px}
+ .sk-sh .t{flex:1;min-width:0;font-size:19px;font-weight:800;border-left:3px solid #ff5a5f;padding-left:10px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .sk-more{flex:none;border:1px solid rgba(255,255,255,.08);background:#1f232c;color:#dfe2ea;font-size:13px;font-weight:700;border-radius:999px;padding:8px 13px;cursor:pointer}
+ .sk-row{display:flex;gap:10px;overflow-x:auto;padding:0 16px;scroll-snap-type:x proximity;scrollbar-width:none}
+ .sk-row .sk-card{flex:none;width:31vw;max-width:150px;scroll-snap-align:start}
+ .sk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px;padding:0 14px}
+ .sk-card{display:flex;flex-direction:column;justify-content:flex-start;align-self:start;border:0;background:none;padding:0;text-align:left;color:inherit;cursor:pointer;min-width:0}
+ .sk-cv{position:relative;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#232733}
+ .sk-cv img,.sk-hcv img,.sk-ept img{width:100%;height:100%;object-fit:cover;display:block}
+ .sk-ct{font-size:14px;font-weight:700;margin:8px 2px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .sk-cs{font-size:12px;color:#8b90a0;margin:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .sk-rank{position:absolute;left:8px;bottom:2px;font:italic 800 36px/1 -apple-system,system-ui,sans-serif;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+ .sk-pct{position:absolute;right:6px;bottom:6px;height:22px;padding:0 8px;border-radius:11px;background:rgba(0,0,0,.6);font-size:11px;font-weight:700;display:flex;align-items:center}
+ .sk-cont{display:flex;gap:14px;align-items:center;margin:14px 12px 0;padding:12px;border-radius:22px;background:#181b22;border:0;width:calc(100% - 24px);color:inherit;text-align:left;cursor:pointer}
+ .sk-cont .c{width:64px;height:84px;border-radius:12px;overflow:hidden;flex:none;background:#232733}
+ .sk-cont .c img{width:100%;height:100%;object-fit:cover}
+ .sk-cont .w{font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .sk-cont .e{font-size:13px;color:#8b90a0;margin:4px 0 10px}
+ .sk-bar2{height:4px;border-radius:2px;background:rgba(255,255,255,.1)}.sk-bar2 b{display:block;height:4px;border-radius:2px;background:#ff5a5f}
+ .sk-go{flex:none;width:48px;height:48px;border-radius:50%;background:#ff5a5f;display:grid;place-items:center}
+ .sk-go svg{width:20px;height:20px;fill:#fff;stroke:none}
+ .sk-pages{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:18px 12px 0}
+ .sk-pages button{min-width:40px;height:40px;border-radius:12px;border:0;background:#1f232c;color:#cfd3dc;font-size:14px;font-weight:600;cursor:pointer;padding:0 10px}
+ .sk-pages button.on{background:#ff5a5f;color:#fff}
+ .sk-empty{margin:40px 24px;text-align:center;color:#8b90a0;font-size:14px;line-height:1.6}
+ .sk-nav{position:fixed;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:center;justify-content:space-around;height:calc(74px + env(safe-area-inset-bottom));padding:0 6px env(safe-area-inset-bottom);background:#15171d;border-radius:24px 24px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.4)}
+ .sk-nav button{flex:1;min-width:0;height:64px;border:0;background:none;color:#b9bec9;font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:0}
+ .sk-nav button svg{width:24px;height:24px}
+ .sk-nav button.on{color:#fff}
+ .sk-nav .home{flex:none;width:64px;height:64px;border-radius:50%;background:#fff;color:#111;margin:0 4px;transform:translateY(-14px);box-shadow:0 6px 22px rgba(0,0,0,.45)}
+ .sk-nav .home svg{width:28px;height:28px;fill:#111;stroke:none}
+ .sk-hero{position:relative;padding:16px 18px 4px;text-align:center;overflow:hidden}
+ .sk-hero .bg{position:absolute;inset:-60px;background-size:cover;background-position:center;filter:blur(42px) brightness(.5) saturate(1.2);transform:scale(1.1)}
+ .sk-hero .fade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(17,19,24,.05) 0%,rgba(17,19,24,.55) 55%,#111318 100%)}
+ .sk-hero>.in{position:relative}
+ .sk-hcv{width:min(50vw,230px);aspect-ratio:3/4;margin:4px auto 18px;border-radius:22px;overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,.6);background:#232733}
+ .sk-badges,.sk-tags{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:14px}
+ .sk-badge{height:34px;padding:0 15px;border-radius:999px;background:rgba(255,255,255,.13);font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:7px}
+ .sk-badge.hot{background:#ff5a5f;color:#fff}.sk-badge.hot::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+ .sk-title{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.2;word-break:keep-all;margin:2px 0 10px}
+ .sk-author{font-size:15px;color:#cfd3dc;text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(255,255,255,.35);margin-bottom:16px;word-break:keep-all}
+ .sk-tag{padding:8px 13px;border-radius:12px;background:rgba(255,255,255,.09);font-size:14px;font-weight:700;color:#e3e6ec}
+ .sk-desc{font-size:15px;line-height:1.65;color:#c9cdd6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 4px;word-break:keep-all;white-space:pre-line}
+ .sk-desc.open{display:block}
+ .sk-dmore{margin:14px auto 0;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 18px;border-radius:999px;border:0;background:rgba(255,255,255,.1);color:#e3e6ec;font-size:14px;font-weight:700;cursor:pointer}
+ .sk-dmore svg{width:16px;height:16px}
+ .sk-stats{display:flex;gap:10px;margin:20px 14px 0}
+ .sk-stat{flex:1;min-width:0;background:#1f232c;border-radius:18px;padding:15px 6px;text-align:center}
+ .sk-stat b{display:block;font-size:22px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sk-stat span{display:block;font-size:13px;color:#8b90a0;margin-top:4px}
+ .sk-btns{display:flex;flex-direction:column;gap:10px;margin:14px 14px 0}
+ .sk-btn{height:56px;border-radius:18px;border:0;background:#1f232c;color:#fff;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;position:relative;width:100%}
+ .sk-btn.pri{background:#ff5a5f}.sk-btn svg{width:18px;height:18px}.sk-btn.pri svg,.sk-btn .fill{fill:currentColor;stroke:none}
+ .sk-btn .n{position:absolute;right:12px;height:30px;padding:0 11px;border-radius:10px;background:rgba(0,0,0,.2);font-size:14px;font-weight:700;display:inline-flex;align-items:center}
+ .sk-eph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:28px 16px 12px}
+ .sk-eph .t{font-size:22px;font-weight:800;white-space:nowrap}.sk-eph .t small{font-size:15px;color:#8b90a0;font-weight:600;margin-left:6px}
+ .sk-seg{display:flex;background:#1a1d24;border-radius:14px;padding:3px;border:1px solid rgba(255,255,255,.07);flex:none}
+ .sk-seg button{border:0;background:none;color:#9aa0ae;font-size:14px;font-weight:700;height:34px;padding:0 13px;border-radius:11px;cursor:pointer}
+ .sk-seg button.on{background:#ff5a5f;color:#fff}
+ .sk-eps{margin:0 12px;background:#181b22;border-radius:20px;overflow:hidden}
+ .sk-ep{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px 12px 13px;border:0;border-bottom:1px solid rgba(255,255,255,.05);border-left:3px solid transparent;background:none;color:inherit;text-align:left;cursor:pointer}
+ .sk-ep:last-child{border-bottom:0}.sk-ep.read{border-left-color:#22c55e}.sk-ep.last{background:rgba(255,90,95,.08)}
+ .sk-ept{position:relative;width:66px;height:66px;flex:none;border-radius:13px;overflow:hidden;background:#232733}
+ .sk-ept span{position:absolute;inset:0;display:grid;place-items:center;font-size:18px;font-weight:800;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.85);background:rgba(0,0,0,.28)}
+ .sk-epx{flex:1;min-width:0}.sk-epx .a{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .sk-epx .b{font-size:13px;color:#8b90a0;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .sk-epx .p{display:inline-block;margin-left:6px;height:20px;line-height:20px;padding:0 8px;border-radius:10px;background:#ff5a5f;color:#fff;font-size:11px;font-weight:700}
+ .sk-chev{color:#6b7080;font-size:20px;flex:none}
+ .sk-moreeps{display:block;width:calc(100% - 24px);margin:10px 12px 0;height:50px;border-radius:16px;border:0;background:#1f232c;color:#dfe2ea;font-size:15px;font-weight:700;cursor:pointer}`;
+ const SKI={search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',home:'<svg viewBox="0 0 24 24"><path d="M3 11.5L12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  pic:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',book:'<svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
+  doc:'<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>',film:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></svg>',
+  dots:'<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg>',play:'<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+  read:'<svg viewBox="0 0 24 24"><path d="M4 5h6a3 3 0 0 1 2 1 3 3 0 0 1 2-1h6v14h-6a3 3 0 0 0-2 1 3 3 0 0 0-2-1H4z" class="fill"/></svg>',heart:'<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+  heartOn:'<svg viewBox="0 0 24 24"><path class="fill" d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',down:'<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'};
+ const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;};
+ const pic=src=>{const i=document.createElement('img');i.alt='';i.decoding='async';i.loading='lazy';i.referrerPolicy='strict-origin-when-cross-origin';if(src)i.src=src;i.onerror=()=>{i.style.visibility='hidden';};return i;};
+ function imgSrc(i){const ph=s=>!s||/blank|loading|spacer|placeholder|transparent|1x1|pixel\.|lazy\.(?:gif|png)/i.test(s)||(/^data:/i.test(s)&&s.length<3000);
+  let s=i.currentSrc||i.getAttribute('src')||'';if(ph(s)){s='';for(const k of ['data-original','data-src','data-lazy-src','data-lazy','data-url','data-echo','data-srcset']){const v=(i.getAttribute(k)||'').split(/\s+/)[0];if(v&&!ph(v)){s=v;break;}}}
+  if(!s)return '';if(/^data:/i.test(s))return s;try{return new URL(s,location.href).href;}catch{return '';}}
+ const clean=s=>String(s||'').replace(/\s+/g,' ').trim();
+ function siteName(){const og=clean(document.querySelector('meta[property="og:site_name"]')?.content);if(og&&og.length<=16)return og;
+  const parts=clean(document.title).split(/\s+[>|\-–:·]\s+/).map(clean).filter(Boolean),short=parts.filter(p=>p.length<=10&&!/\d+\s*(?:화|회)/.test(p));let saved='';try{saved=localStorage.getItem('cq-site-name')||'';}catch{}
+  /* the home page's title names the site in its shortest part; other pages name it last ("작품 > 사이트"), and the home page's answer is kept */
+  if((location.pathname==='/'||R.landing(location.href))&&parts.length>1&&short.length){const n=[...short].sort((x,y)=>x.length-y.length)[0];try{localStorage.setItem('cq-site-name',n);}catch{}return n;}if(saved&&parts.includes(saved))return saved;
+  if(parts.length>1&&short.length)return short[short.length-1];if(saved)return saved;const h=location.hostname.replace(/^www\./,'').split('.')[0].replace(/\d+$/,'');return h?h[0].toUpperCase()+h.slice(1):location.hostname;}
+ /* the site's own menu: short same-site links in its header or navigation */
+ function siteTabs(){const out=[],seen=new Set(),SKIP=/로그인|로그아웃|회원|가입|검색|login|logout|join|마이|설정|북마크|알림|공지|문의|이벤트|출석|포인트|쪽지|고객|광고|제휴|텔레그램|트위터|디스코드|접속|주소/i;
+  for(const a of document.querySelectorAll('header a[href],nav a[href],[class*="nav" i] a[href],[class*="menu" i] a[href],[class*="gnb" i] a[href],[id*="nav" i] a[href],[id*="menu" i] a[href],[class*="tab" i] a[href]')){
+   if(a.closest('[data-cq-host],[data-clarity-ad],[data-clarity-adgap],footer'))continue;let u;try{u=new URL(a.href);}catch{continue;}if(u.origin!==location.origin||/^(?:#|javascript:)/i.test(a.getAttribute('href')||''))continue;
+   const t=clean(a.textContent);if(!t||t.length>6||!/[가-힣A-Za-z]/.test(t)||SKIP.test(t)||seen.has(t))continue;seen.add(t);out.push({t,href:u.href,u});if(out.length>=12)break;}
+  let best=-1,bl=-1;const here=new URL(location.href);out.forEach((x,i)=>{let l=-1;if(x.u.pathname===here.pathname&&x.u.search===here.search)l=1e4;else if(x.u.pathname!=='/'&&(here.pathname+'/').startsWith(x.u.pathname.replace(/\/?$/,'/')))l=x.u.pathname.length+(x.u.search&&here.search.includes(x.u.search.slice(1))?100:0);if(l>bl){bl=l;best=i;}});
+  out.forEach((x,i)=>{x.on=i===best&&bl>0;});return out;}
+ /* the current menu's own sub-menu (일반웹툰 / 성인웹툰 / 완결웹툰 and the like): short same-site links under its address */
+ function subTabs(cur){const out=[],seen=new Set(),base=cur.u.pathname.replace(/\/$/,''),here=new URL(location.href);if(!base)return out;
+  for(const a of document.querySelectorAll('a[href]')){if(a.closest('[data-cq-host],footer'))continue;let u;try{u=new URL(a.href);}catch{continue;}if(u.origin!==location.origin||u.href===cur.u.href)continue;
+   if(!(u.pathname.replace(/\/$/,'')===base&&u.search)&&!(u.pathname.startsWith(base+'/')&&!/\d/.test(u.pathname.slice(base.length))))continue;
+   const t=clean(a.textContent);if(!t||t.length>8||!/[가-힣A-Za-z]/.test(t)||seen.has(t)||/^(?:더보기|전체보기|more|다음|이전)$/i.test(t))continue;
+   if(a.querySelector('img')||a.closest('[class*="pag" i]'))continue;seen.add(t);out.push({t,href:u.href,on:u.pathname===here.pathname&&u.search===here.search});if(out.length>=10)break;}
+  return out.length>=2&&out.length<=10?out:[];}
+ const tabIcon=t=>/웹툰|툰|webtoon/i.test(t)?SKI.pic:/만화|코믹|comic|manga/i.test(t)?SKI.book:/소설|노벨|novel/i.test(t)?SKI.doc:/애니|영상|다시보기|anime/i.test(t)?SKI.film:SKI.dots;
+ /* the works a page shows: a same-site link with a cover-shaped picture, and the text around it */
+ function workCards(){const out=[],seen=new Map(),vw=innerWidth,big=i=>{const q=i.getBoundingClientRect();return q.width>=40&&q.height>=40;};
+  for(const img of document.images){if(img.closest('[data-cq-host],[data-clarity-ad],[data-clarity-adgap],header,footer,nav'))continue;const r=img.getBoundingClientRect();if(r.width<40||r.height<40||r.width>vw*.8)continue;const ar=r.height/r.width;if(ar<.45||ar>2.2)continue;
+   let a=img.closest('a[href]'),card=a||img.parentElement;if(!a){for(let p=img.parentElement,k=0;p&&k<3&&!a;p=p.parentElement,k++){const x=p.querySelector('a[href]');if(x){a=x;card=p;}}}
+   if(!a||a.closest('[class*="banner" i],[id*="banner" i]'))continue;let u;try{u=new URL(a.href);}catch{continue;}if(u.origin!==location.origin||/^(?:#|javascript:)/i.test(a.getAttribute('href')||'')||R.page(u.href)===R.page(location.href))continue;
+   for(let k=0;k<4;k++){const p=card.parentElement;if(!p||p===document.body)break;if([...p.querySelectorAll('img')].filter(big).length>1)break;card=p;}
+   /* the same work may be in several sections (latest, popular): once per section */let ks=seen.get(card.parentElement);if(!ks)seen.set(card.parentElement,ks=new Set());const key=R.page(u.href);if(ks.has(key))continue;ks.add(key);
+   const lines=String(card.innerText||'').split('\n').map(clean).filter(s=>s&&s.length<=60),BADGE=/^(?:UP|NEW|N|HOT|19|18|성인|완결|휴재|\d{1,2})$/i;
+   const tEl=card.querySelector('[class*="title" i],[class*="subject" i],[class*="name" i],h3,h4,h5,strong');let title=clean(tEl?.innerText);
+   if(!title||title.length>60||BADGE.test(title))title=lines.filter(s=>/[가-힣A-Za-z]/.test(s)&&!BADGE.test(s)).sort((x,y)=>y.length-x.length)[0]||clean(img.alt)||clean(a.title);
+   const sub=lines.filter(s=>s!==title&&s.length<=26&&!BADGE.test(s)&&!title.includes(s)).slice(0,2).join(' · ');
+   out.push({a,url:u.href,card,img,src:imgSrc(img),title:title.slice(0,60),sub});}
+  return out;}
+ function headingOf(box){let t='',more='';const ok=s=>s&&s.length>=2&&s.length<=30&&/[가-힣A-Za-z]/.test(s)&&!/^(?:더보기|전체보기|more)$/i.test(s);
+  const H='h1,h2,h3,h4,h5,[class*="title" i],[class*="head" i],[class*="tit" i],[class*="caption" i]';
+  for(let n=box,k=0;n&&k<4&&!t&&n!==document.body;n=n.parentElement,k++){let p=n.previousElementSibling;for(let j=0;p&&j<3&&!t;j++,p=p.previousElementSibling){
+    if([...p.querySelectorAll('img')].some(i=>i.getBoundingClientRect().width>=60))break;/* a row of menu links is not a heading */if(p.closest('nav,header')||[...p.querySelectorAll('a[href]')].filter(a=>!/더보기|전체|more|›|»|>|\+/i.test(clean(a.textContent))).length>=2||['fixed','sticky'].includes(getComputedStyle(p).position))continue;const h=p.matches(H)?p:p.querySelector(H)||p;const s=String(h.innerText||'').split('\n').map(clean).filter(ok)[0]||'';
+    if(s){t=s;const m=[...p.querySelectorAll('a[href]')].find(a=>/더보기|전체|more|›|»|>|\+/i.test(clean(a.textContent)||a.title||''));if(m)more=m.href;}}}
+  return {t,more};}
+ function sections(){const cards=workCards();if(cards.length<4)return [];const group=f=>{const m=new Map();for(const c of cards){const p=f(c);if(p)m.set(p,(m.get(p)||[]).concat(c));}return [...m.entries()].filter(([,v])=>v.length>=3).map(([box,cards])=>({box,cards}));};
+  let secs=group(c=>c.card.parentElement);if(secs.reduce((n,s)=>n+s.cards.length,0)<cards.length*.5)secs=group(c=>c.card.parentElement?.parentElement);
+  secs.sort((x,y)=>x.box.compareDocumentPosition(y.box)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1);for(const s of secs)Object.assign(s,headingOf(s.box));return secs;}
+ function pager(){const box=[...document.querySelectorAll('[class*="pag" i],[id*="pag" i]')].filter(b=>!b.closest('[data-cq-host]')).find(b=>[...b.querySelectorAll('a[href]')].filter(a=>/^\d+$/.test(clean(a.textContent))).length>=2);if(!box)return [];
+  const out=[],seen=new Set();for(const e of box.querySelectorAll('a[href],strong,b,span,li.active,.active,[aria-current]')){if(e.querySelector('a,strong,b,span'))continue;const t=clean(e.textContent);if(!t||t.length>4)continue;const href=e.closest('a[href]')?.href||'';const k=t+'|'+href;if(seen.has(k))continue;seen.add(k);
+   out.push({t,href,on:!href||!!e.closest('.active,.on,.current,[aria-current]')});}return out.filter(x=>x.href||/^\d+$/.test(x.t));}
+ function searchFormEl(){return [...document.querySelectorAll('form')].find(f=>!f.closest('[data-cq-host]')&&f.querySelector('input[type=search],input[name=stx],input[name=q],input[name=keyword],input[name=search],input[name=sch],input[type=text]'));}
+ const goSite=()=>{try{sessionStorage.setItem('cq-site',String(Date.now()));}catch{}off();};
+ /* the frame shared by the browse and work pages: the bar (site name, search, 원래 화면), the site's menu, the bottom bar */
+ function skFrame(){document.documentElement.classList.add('clarity-quiet-home');mount();neutralTab();
+  style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent='html.clarity-quiet-home,html.clarity-quiet-home body{overflow:hidden!important}';document.head.append(style);
+  const st=mk('style');st.textContent=SK;root.append(st);const sk=mk('div','sk'),sc=mk('div','sk-scroll'),top=mk('div','sk-top');sk.append(sc);sc.append(top);
+  const bar=mk('div','sk-bar'),logo=mk('button','sk-logo',siteName());logo.type='button';logo.append(mk('i'));logo.onclick=()=>{location.href=location.origin+'/';};
+  const sf=searchFormEl(),sb=mk('button','sk-ib');sb.type='button';sb.setAttribute('aria-label','검색');sb.innerHTML=SKI.search;const orig=mk('button','sk-orig','원래 화면');orig.type='button';orig.onclick=goSite;
+  bar.append(logo);if(sf)bar.append(sb);bar.append(orig);top.append(bar);
+  if(sf){const f=mk('form','sk-search'),inp=mk('input'),go=mk('button',null,'검색');inp.type='search';inp.placeholder='작품 이름';inp.enterKeyHint='search';go.type='submit';f.append(inp,go);top.append(f);
+   sb.onclick=()=>{f.classList.toggle('on');if(f.classList.contains('on'))inp.focus();};
+   f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim();if(!v)return;const x=sf.querySelector('input[type=search],input[name=stx],input[name=q],input[name=keyword],input[name=search],input[name=sch],input[type=text]');x.value=v;if(sf.requestSubmit)sf.requestSubmit();else sf.submit();};}
+  const tabs=siteTabs();if(tabs.length>=2){const tr=mk('div','sk-tabs');for(const x of tabs){const b=mk('button','sk-tab'+(x.on?' on':''),x.t);b.type='button';b.onclick=()=>{location.href=x.href;};tr.append(b);}top.append(tr);requestAnimationFrame(()=>tr.querySelector('.on')?.scrollIntoView({inline:'center',block:'nearest'}));}
+  {const cur=tabs.find(x=>x.on),subs=cur?subTabs(cur):[];if(subs.length>=2){const tr=mk('div','sk-chips');for(const x of subs){const b=mk('button','sk-chip'+(x.on?' on':''),x.t);b.type='button';b.onclick=()=>{location.href=x.href;};tr.append(b);}top.append(tr);}}
+  const nav=mk('div','sk-nav'),pick=tabs.filter(x=>!/^(?:홈|메인|home|main)$/i.test(x.t)).slice(0,4),half=Math.ceil(pick.length/2);
+  const nb=x=>{const b=mk('button',x.on?'on':'');b.type='button';b.innerHTML=tabIcon(x.t);b.append(mk('span',null,x.t));b.onclick=()=>{location.href=x.href;};return b;};
+  pick.slice(0,half).forEach(x=>nav.append(nb(x)));const hb=mk('button','home');hb.type='button';hb.setAttribute('aria-label','홈');hb.innerHTML=SKI.home;hb.onclick=()=>{location.href=location.origin+'/';};nav.append(hb);pick.slice(half).forEach(x=>nav.append(nb(x)));
+  sk.append(nav);root.append(sk);
+  // the place in the page is kept when coming back
+  const key='cq-sk:'+R.page(location.href);let t=0;sc.addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>{try{sessionStorage.setItem(key,String(Math.round(sc.scrollTop)));}catch{}},150);},{passive:true});
+  const restore=()=>{try{const y=+sessionStorage.getItem(key)||0;if(y)sc.scrollTop=y;}catch{}};
+  return {sk,sc,restore};}
+ const cardEl=(c,rank)=>{const b=mk('button','sk-card');b.type='button';const cv=mk('div','sk-cv');cv.append(pic(c.src));if(rank)cv.append(mk('span','sk-rank',String(rank)));b.append(cv,mk('div','sk-ct',c.title||'작품'));if(c.sub)b.append(mk('div','sk-cs',c.sub));
+  b.onclick=()=>{const h=c.a.getAttribute('href')||'';if(/^javascript:/i.test(h))c.a.click();else location.href=c.url;};return b;};
+ async function browse(secs){mode='browse';try{if(Date.now()-Number(sessionStorage.getItem('cq-site')||0)<300000)return;}catch{}
+  const home=isHome();const [hist,bms]=home?await Promise.all([R.load(location.origin).catch(()=>({rows:[]})),R.bookmarks().catch(()=>[])]):[{rows:[]},[]];
+  const {sc,restore}=skFrame();
+  if(home){const fam=R.family(location.href),mine=bms.filter(b=>b.host===location.hostname||(fam&&b.family===fam)),last=hist.rows?.[0]||null,lastBm=last&&bms.find(b=>b.url===last.url);
+   if(last){const t=R.split595?R.split595(last.title||''):{work:last.title,episode:''},pct=Math.round((last.progress||0)*100),b=mk('button','sk-cont');b.type='button';const c=mk('div','c');/* no saved cover: the same work's cover on this page, if it is there */const th=lastBm?.thumb||lastBm?.thumbUrl||secs.flatMap(x=>x.cards).find(x=>t.work&&x.title===t.work)?.src;if(th)c.append(pic(th));
+    const x=mk('div');x.style.cssText='flex:1;min-width:0';x.append(mk('div','e','이어서 읽기'),mk('div','w',t.work||'최근 회차'),mk('div','e',(t.episode?t.episode+' · ':'')+pct+'%'));const br=mk('div','sk-bar2'),bi=mk('b');bi.style.width=pct+'%';br.append(bi);x.append(br);
+    const g=mk('span','sk-go');g.innerHTML=SKI.play;b.append(c,x,g);b.onclick=async()=>{const bm=lastBm&&lastBm.at>=last.at?lastBm:null;if(bm){const target=await R.bookmarkTarget(bm);await R.setBookmarkPending(bm,target);location.href=target;}else{const p=await R.load(location.origin);p.pending={url:last.url,at:Date.now()};await R.write(location.origin,p);location.href=last.url;}};sc.append(b);}
+   if(mine.length){const s=mk('div','sk-sec'),h=mk('div','sk-sh');h.append(mk('div','t','내 북마크'),mk('span','sk-cs',mine.length+'개'));const row=mk('div','sk-row');
+    for(const m of mine.slice(0,30)){const pct=Number.isFinite(m.progress)?Math.round(m.progress*100):null;const b=cardEl({a:document.createElement('a'),url:m.url,src:m.thumb||m.thumbUrl||'',title:m.work||m.title,sub:m.episode||''});if(pct!==null)b.querySelector('.sk-cv').append(mk('span','sk-pct',pct+'%'));
+     b.onclick=async()=>{const target=await R.bookmarkTarget(m);await R.setBookmarkPending(m,target);location.href=target;};row.append(b);}s.append(h,row);sc.append(s);}}
+  const most=Math.max(...secs.map(s=>s.cards.length));
+  for(const s of secs){const sec=mk('div','sk-sec'),h=mk('div','sk-sh');h.append(mk('div','t',s.t||(siteTabs().find(x=>x.on)?.t&&secs.length===1?siteTabs().find(x=>x.on).t+' 작품':'작품 목록')));if(s.more){const m=mk('button','sk-more','전체보기');m.type='button';m.onclick=()=>{location.href=s.more;};h.append(m);}
+   const grid=s.cards.length>=9&&s.cards.length===most,ranked=/랭킹|순위|인기|top|best|베스트/i.test(s.t||''),box=mk('div',grid?'sk-grid':'sk-row');s.cards.slice(0,grid?120:30).forEach((c,i)=>box.append(cardEl(c,ranked&&i<20?i+1:0)));sec.append(h,box);sc.append(sec);}
+  const pg=pager();if(pg.length>=2){const p=mk('div','sk-pages');for(const x of pg){const b=mk('button',x.on?'on':'',x.t);b.type='button';if(x.href)b.onclick=()=>{location.href=x.href;};p.append(b);}sc.append(p);}
+  restore();}
+ /* a work's page: its details from the box around the cover, its episodes from the site's list */
+ function workMeta(cover,eps){const LBL=/^(작가|글|그림|원작|각색|분류|장르|발행구분|발행|연재|연재요일|요일|상태|추천|추천수|조회|조회수|북마크|평점|별점|플랫폼)\s*[:：]?\s*(.*)$/;
+  const ci=[...document.images].find(i=>cover&&imgSrc(i)===cover);let info=null;
+  for(let n=ci?.parentElement,k=0;n&&k<7&&n!==document.body;n=n.parentElement,k++){if(eps.some(e=>n.contains(e.a)))break;if(String(n.innerText||'').length>=8)info=n;}
+  if(!info)info=[...document.querySelectorAll('[class*="view-title" i],[class*="info" i],[class*="detail" i],[class*="view" i]')].find(n=>!n.closest('[data-cq-host]')&&!eps.some(e=>n.contains(e.a))&&String(n.innerText||'').length>=8)||null;
+  const lines=String(info?.innerText||'').split('\n').map(clean).filter(Boolean),f={};
+  for(let i=0;i<lines.length;i++){const m=LBL.exec(lines[i]);if(!m)continue;let v=m[2];if(!v&&lines[i+1]&&!LBL.test(lines[i+1]))v=lines[++i];if(v&&!f[m[1]])f[m[1]]=v.slice(0,90);}
+  let desc='';const og=clean(document.querySelector('meta[property="og:description"],meta[name="description"]')?.content);
+  const dEl=[...document.querySelectorAll('[class*="desc" i],[class*="summary" i],[class*="intro" i],[class*="story" i],[class*="synop" i],[class*="plot" i]')].find(n=>!n.closest('[data-cq-host],header,footer')&&!eps.some(e=>n.contains(e.a))&&clean(n.innerText).length>=20);
+  if(dEl)desc=String(dEl.innerText||'').trim();else{const long=lines.filter(s=>s.length>=40&&!LBL.test(s)).sort((x,y)=>y.length-x.length)[0];desc=long||(og.length>=30?og:'');}
+  return {f,desc:desc.slice(0,1500)};}
+ function epRow(a){let r=a;for(let k=0;k<4;k++){const p=r.parentElement;if(!p||p===document.body)break;if([...p.querySelectorAll('a[href]')].filter(x=>EPRE.test(clean(x.textContent))).length>1)break;r=p;}return r;}
+ function epText(a){const c=a.cloneNode(true);for(const x of c.querySelectorAll('[class*="count" i],[class*="cnt" i],[class*="badge" i],[class*="comment" i],small,sup,img,svg'))x.remove();return clean(c.textContent)||clean(a.textContent);}
  async function listView(eps){mode='list';try{if(Date.now()-Number(sessionStorage.getItem('cq-site')||0)<300000)return;}catch{}
-  document.documentElement.classList.add('clarity-quiet-home');mount();style=document.createElement('style');style.setAttribute('data-cq-style','');style.textContent='html.clarity-quiet-home,html.clarity-quiet-home body{overflow:hidden!important}';document.head.append(style);
-  const hist=await R.load(location.origin).catch(()=>({rows:[]})),urls=new Set(eps.map(e=>e.url)),last=(hist.rows||[]).find(r=>urls.has(r.url))||null;
-  const og=document.querySelector('meta[property="og:image"]')?.content,big=[...document.images].filter(i=>!i.closest('[data-cq-host],header,nav,footer')).sort((p,q)=>{const a=p.getBoundingClientRect(),b=q.getBoundingClientRect();return b.width*b.height-a.width*a.height;})[0];
-  const cover=og?new URL(og,location.href).href:(big?.currentSrc||big?.src||'');
-  const h=document.querySelector('h1,h2,[class*=title i]');const title=((document.querySelector('meta[property="og:title"]')?.content)||h?.textContent||document.title||'').replace(/\s+/g,' ').trim().replace(/\s*[-|–]\s*[^-|–]*$/,'').slice(0,60);
-  const num=e=>{const m=/(\d+(?:\.\d+)?)/.exec(e.text);return m?parseFloat(m[1]):NaN;};const asc=eps.length>1&&num(eps[0])<num(eps[eps.length-1]);let order=asc?'old':'new';
-  const ui=document.createElement('div');ui.className='ui';ui.style.pointerEvents='auto';ui.innerHTML=`
-   <div style="position:fixed;inset:0;background:#08080a"></div>
-   ${cover?`<div class="bd" style="position:fixed;inset:-40px;background-position:center;background-size:cover;filter:blur(40px) brightness(.36) saturate(.6);transform:scale(1.1)"></div>`:''}
-   <div style="position:fixed;inset:0;background:radial-gradient(120% 80% at 20% 10%,rgba(255,255,255,.07),transparent 60%),linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,.8))"></div>
-   <div class="scroll" style="position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(28px + env(safe-area-inset-top)) 22px calc(120px + env(safe-area-inset-bottom))">
-    <div style="display:flex;gap:8px"><button class="chip glass homeb" type="button" style="border:0;cursor:pointer">내 서재</button><span class="chip glass">목록</span></div>
-    <div style="display:flex;gap:16px;align-items:flex-end;margin:20px 0 22px"><div class="cv" style="width:96px;height:128px;border-radius:20px;flex:none;background:rgba(255,255,255,.06) center/cover;box-shadow:0 10px 30px rgba(0,0,0,.5)"></div>
-     <div style="min-width:0"><div class="t" style="font-size:28px;font-weight:300;letter-spacing:-.01em;line-height:1.15;word-break:keep-all"></div><div style="font-size:12px;letter-spacing:.06em;color:rgba(255,255,255,.5);margin-top:8px">총 ${eps.length}화</div></div></div>
-    <div style="display:flex;gap:10px;margin-bottom:12px"><button class="pill glass first" type="button" style="flex:1;justify-content:center;border:0;cursor:pointer;height:50px">첫 화부터</button>${last?`<button class="pill go" type="button" style="flex:1.3;justify-content:center;border:0;cursor:pointer;height:50px;background:#f4f4f4;color:#111;font-weight:500">이어 보기</button>`:''}</div>
-    <div style="display:flex;align-items:baseline;justify-content:space-between;margin:22px 4px 10px"><span style="font-size:18px">회차</span><button class="sort" type="button" style="border:0;background:none;color:rgba(255,255,255,.6);font-size:13px;cursor:pointer"></button></div>
-    <div class="rows" style="display:flex;flex-direction:column;gap:8px"></div></div>
-   <div style="position:fixed;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;justify-content:center"><button class="chip glass site" type="button" style="border:0;cursor:pointer;height:40px;padding:0 18px">사이트 화면 보기</button></div>`;
-  root.append(ui);if(cover){const bd=ui.querySelector('.bd');if(bd)bd.style.backgroundImage=`url("${cover.replace(/"/g,'%22')}")`;ui.querySelector('.cv').style.backgroundImage=`url("${cover.replace(/"/g,'%22')}")`;}
-  ui.querySelector('.t').textContent=title||'목록';
+  const [hist,bms]=await Promise.all([R.load(location.origin).catch(()=>({rows:[]})),R.bookmarks().catch(()=>[])]);const urls=new Set(eps.map(e=>e.url)),rows=hist.rows||[],last=rows.find(r=>urls.has(r.url))||null,readSet=new Set(rows.map(r=>r.url));
+  const og=document.querySelector('meta[property="og:image"]')?.content,imgs=[...document.images].filter(i=>!i.closest('[data-cq-host],header,nav,footer,[data-clarity-ad],[data-clarity-adgap]')&&!eps.some(e=>epRow(e.a).contains(i)));
+  const big=imgs.filter(i=>{const r=i.getBoundingClientRect(),ar=i.naturalWidth?i.naturalHeight/i.naturalWidth:r.height/r.width;return r.width>=60&&ar>=.8&&ar<=2;}).sort((p,q)=>{const a=p.getBoundingClientRect(),b=q.getBoundingClientRect();return b.width*b.height-a.width*a.height;})[0];
+  let cover=big?imgSrc(big):'';if(!cover&&og){try{cover=new URL(og,location.href).href;}catch{}}
+  const h=document.querySelector('[class*="view-title" i] b,[class*="view-title" i] strong,h1,h2,[class*="title" i]');
+  const title=clean((document.querySelector('meta[property="og:title"]')?.content)||h?.textContent||document.title).replace(/\s*[-|–>]\s*[^-|–>]*$/,'').slice(0,60)||'작품';
+  const num=e=>{const m=/(\d+(?:\.\d+)?)\s*(?:화|회|話|편)/.exec(e.text)||/(\d+(?:\.\d+)?)/.exec(e.text);return m?parseFloat(m[1]):NaN;};
+  const asc=eps.length>1&&num(eps[0])<num(eps[eps.length-1]);let order='new';const newest=asc?eps[eps.length-1]:eps[0],oldest=asc?eps[0]:eps[eps.length-1];
+  const {f,desc}=workMeta(cover,eps);const {sc,restore}=skFrame();
   const go=e=>{const href=e.a.getAttribute('href')||'';if(/^javascript:/i.test(href)||!href)e.a.click();else location.href=e.url;};
-  const rows=ui.querySelector('.rows'),draw=()=>{rows.textContent='';ui.querySelector('.sort').textContent=order==='new'?'최신순 ▾':'1화부터 ▾';const list=(order==='old')===asc?eps:[...eps].reverse();
-   for(const e of list){const b=document.createElement('button');b.type='button';b.className='glass';const isLast=last&&e.url===last.url;b.style.cssText='display:flex;align-items:center;gap:12px;border-radius:18px;padding:14px 16px;border:1px solid rgba(255,255,255,.1);color:#fff;text-align:left;cursor:pointer;font-size:15px';
-    b.innerHTML='<span class="x" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>'+(isLast?`<span class="chip" style="height:22px;padding:0 9px;font-size:11px;background:#f4f4f4;color:#111">읽던 회차 ${Math.round((last.progress||0)*100)}%</span>`:'')+'<span style="color:rgba(255,255,255,.4)">›</span>';b.querySelector('.x').textContent=e.text;b.onclick=()=>go(e);rows.append(b);}};
-  draw();ui.querySelector('.sort').onclick=()=>{order=order==='new'?'old':'new';draw();};
-  const oldest=asc?eps[0]:eps[eps.length-1];ui.querySelector('.first').onclick=()=>go(oldest);
-  const gb=ui.querySelector('.go');if(gb)gb.onclick=async()=>{const p=await R.load(location.origin);p.pending={url:last.url,at:Date.now()};await R.write(location.origin,p);location.href=last.url;};
-  ui.querySelector('.homeb').onclick=()=>{location.href=location.origin+'/';};
-  ui.querySelector('.site').onclick=()=>{try{sessionStorage.setItem('cq-site',String(Date.now()));}catch{}off();};}
+  const hero=mk('div','sk-hero');if(cover){const bg=mk('div','bg');bg.style.backgroundImage=`url("${cover.replace(/"/g,'%22')}")`;hero.append(bg);}hero.append(mk('div','fade'));const inn=mk('div','in');hero.append(inn);
+  const hc=mk('div','sk-hcv');if(cover)hc.append(pic(cover));inn.append(hc);
+  const badges=[];const stv=f['상태']||'';if(stv)badges.push({t:/완결/.test(stv)?'완결':/휴재/.test(stv)?'휴재':stv.slice(0,8),hot:!/완결|휴재/.test(stv)});
+  for(const k of ['연재요일','요일','발행구분','발행','연재','플랫폼']){if(f[k]&&badges.length<4)for(const v of f[k].split(/[,/·|]/).map(clean).filter(Boolean).slice(0,2))if(v.length<=10&&!badges.some(b=>b.t===v))badges.push({t:v});}
+  if(badges.length){const bx=mk('div','sk-badges');for(const b of badges)bx.append(mk('span','sk-badge'+(b.hot?' hot':''),b.t));inn.append(bx);}
+  inn.append(mk('div','sk-title',title));const author=f['작가']||[f['글'],f['그림'],f['원작']].filter(Boolean).join(', ');if(author)inn.append(mk('div','sk-author',author));
+  const tags=(f['장르']||f['분류']||'').split(/[,/·|#]/).map(clean).filter(s=>s&&s.length<=12).slice(0,5);if(tags.length){const tx=mk('div','sk-tags');for(const t of tags)tx.append(mk('span','sk-tag','#'+t));inn.append(tx);}
+  if(desc){const d=mk('div','sk-desc',desc);inn.append(d);requestAnimationFrame(()=>{if(d.scrollHeight>d.clientHeight+4){const m=mk('button','sk-dmore','설명 더보기');m.type='button';m.insertAdjacentHTML('beforeend',SKI.down);m.onclick=()=>{d.classList.toggle('open');m.firstChild.textContent=d.classList.contains('open')?'설명 접기':'설명 더보기';};inn.append(m);}});}
+  sc.append(hero);
+  const stats=[{v:String(eps.length),k:'총 회차'}];for(const [k,label] of [['조회','누적 조회'],['조회수','누적 조회'],['추천','추천'],['추천수','추천'],['북마크','북마크'],['평점','평점'],['별점','평점']]){const m=f[k]&&/[\d.,]+\s*[만천억]?/.exec(f[k]);if(m&&stats.length<3&&!stats.some(s=>s.k===label))stats.push({v:clean(m[0]),k:label});}
+  const readN=eps.filter(e=>readSet.has(e.url)).length;if(stats.length<3&&readN)stats.push({v:String(readN),k:'읽은 회차'});
+  {const d=(/(\d{2,4}[.\-/]\d{1,2}[.\-/]\d{1,2})/.exec(String(epRow(newest.a).innerText||''))||[])[1];if(stats.length<3&&d)stats.push({v:d.replace(/^\d{2}(\d{2})/,'$1'),k:'최근 업데이트'});}
+  const sx=mk('div','sk-stats');for(const s of stats){const c=mk('div','sk-stat');c.append(mk('b',null,s.v),mk('span',null,s.k));sx.append(c);}sc.append(sx);
+  const btns=mk('div','sk-btns'),btn=(cls,icon,label,n,fn)=>{const b=mk('button','sk-btn'+(cls?' '+cls:''));b.type='button';b.innerHTML=icon;b.append(mk('span',null,label));if(n)b.append(mk('span','n',n));b.onclick=fn;btns.append(b);return b;};
+  const lastE=last&&eps.find(e=>e.url===last.url);
+  if(lastE)btn('pri',SKI.play,'이어 보기',(lastE.text.match(/\d+(?:\.\d+)?\s*(?:화|회)/)?.[0]||'')+' · '+Math.round((last.progress||0)*100)+'%',async()=>{const p=await R.load(location.origin);p.pending={url:last.url,at:Date.now()};await R.write(location.origin,p);location.href=last.url;});
+  btn(lastE?'':'pri',SKI.play,'최신화 보기',isFinite(num(newest))?num(newest)+'화':'',()=>go(newest));btn('',SKI.read,'첫화부터 정주행','',()=>go(oldest));
+  const here=R.page(location.href);let bm=bms.find(b=>b.url===here);const bb=btn('',bm?SKI.heartOn:SKI.heart,bm?'북마크됨':'북마크','',async()=>{try{if(bm){await R.removeBookmark(bm.id);bm=null;}else{bm=(await R.addBookmark({url:location.href,title,thumbUrl:/^https?:/.test(cover)?cover:''})).bookmark;}
+   bb.innerHTML=bm?SKI.heartOn:SKI.heart;bb.append(mk('span',null,bm?'북마크됨':'북마크'));toast(bm?'북마크했습니다':'북마크를 지웠습니다');}catch(e){toast(String(e?.message||'북마크하지 못했습니다'));}});
+  sc.append(btns);
+  const eh=mk('div','sk-eph'),et=mk('div','t','전체 회차');et.append(mk('small',null,String(eps.length)));const seg=mk('div','sk-seg'),bNew=mk('button','on','최신순'),bOld=mk('button',null,'첫화순');bNew.type=bOld.type='button';seg.append(bNew,bOld);eh.append(et,seg);sc.append(eh);
+  const list=mk('div','sk-eps');sc.append(list);const moreB=mk('button','sk-moreeps');moreB.type='button';sc.append(moreB);
+  const info=eps.map(e=>{const r=epRow(e.a),txt=String(r.innerText||'');const date=(/(\d{2,4}[.\-/]\d{1,2}[.\-/]\d{1,2})/.exec(txt)||/(\d+\s*(?:분|시간|일)\s*전)/.exec(txt)||/(?:^|\s)(\d{1,2}[.\-/]\d{1,2})(?:\s|$)/.exec(txt)||[])[1]||'';
+   const hit=(/조회\s*[:：]?\s*([\d,.]+\s*[만천]?)/.exec(txt)||[])[1]||clean(r.querySelector('[class*="hit" i],[class*="view-count" i]')?.textContent).match(/[\d,.]+\s*[만천]?/)?.[0]||'';
+   const ti=[...r.querySelectorAll('img')].find(i=>i.getBoundingClientRect().width>=30);return {e,date,hit,thumb:ti?imgSrc(ti):'',n:num(e)};});
+  let shown=0;const draw=()=>{list.textContent='';shown=0;more();};
+  function more(){const arr=(order==='old')===asc?info:[...info].reverse();const next=arr.slice(shown,shown+80);for(const x of next){const b=mk('button','sk-ep'+(readSet.has(x.e.url)?' read':'')+(last&&x.e.url===last.url?' last':''));b.type='button';
+    const th=mk('div','sk-ept');th.append(pic(x.thumb||cover));if(!x.thumb&&isFinite(x.n))th.append(mk('span',null,String(x.n)));const tx=mk('div','sk-epx'),a=mk('div','a',epText(x.e.a));if(last&&x.e.url===last.url)a.append(mk('span','p',Math.round((last.progress||0)*100)+'%'));
+    tx.append(a,mk('div','b',[x.date,x.hit?'조회 '+x.hit:''].filter(Boolean).join(' · ')||' '));b.append(th,tx,mk('span','sk-chev','›'));b.onclick=()=>go(x.e);list.append(b);}
+   shown+=next.length;moreB.style.display=shown<info.length?'':'none';moreB.textContent=`회차 더 보기 (${info.length-shown})`;}
+  moreB.onclick=more;bNew.onclick=()=>{order='new';bNew.className='on';bOld.className='';draw();};bOld.onclick=()=>{order='old';bOld.className='on';bNew.className='';draw();};draw();
+  restore();}
  function save(){store('set',{clarityQuiet596:{speed,bright}});}
  function off(){on=false;stopAuto(true);clearInterval(titleTimer);document.documentElement.classList.remove('clarity-quiet','clarity-quiet-home','clarity-quiet-text','clarity-quiet-opaque');for(const e of document.querySelectorAll('[data-cq-path],[data-cq-root],[data-cq-extra]'))for(const a of ['data-cq-root','data-cq-path','data-cq-extra'])e.removeAttribute(a);style?.remove();host?.remove();host=root=style=null;
   for(const l of document.querySelectorAll('link[data-cq-icon]')){l.href=l.getAttribute('data-cq-icon');l.removeAttribute('data-cq-icon');}}
@@ -241,7 +457,7 @@
  function flag(v){try{if(v)localStorage.setItem('clarity597.quiet','1');else localStorage.removeItem('clarity597.quiet');}catch{}}
  function uncover(){document.getElementById('cq-early')?.remove();}
  async function start(){if(on)return;if(!(await wanted())){flag(false);uncover();tries=99;return;}flag(true);const v=(await store('get',['clarityQuiet596']))?.clarityQuiet596;if(v){speed=Number.isFinite(v.speed)?v.speed:speed;bright=Number.isFinite(v.bright)?v.bright:bright;}
-  on=true;let eps;if(isChapter()){chapter();uncover();}else if(isHome()){await home();uncover();}else if((eps=episodeLinks()).length){await listView(eps);uncover();}else{on=false;if(document.readyState==='complete'||tries>=6)uncover();}}
+  on=true;let eps,secs;if(isChapter()){chapter();uncover();}else if((eps=episodeLinks()).length&&!isHome()){await listView(eps);uncover();}else if((secs=sections()).length&&(isHome()||secs.reduce((n,x)=>n+x.cards.length,0)>=6)){await browse(secs);uncover();}else if(isHome()){await home();uncover();}else{on=false;if(document.readyState==='complete'||tries>=6)uncover();}}
  // Chapters often finish loading their pictures after document_end: look again for a few seconds.
  let tries=0;const tick=()=>{if(on||tries++>14){uncover();return;}start().then(()=>{if(!on&&tries<99)setTimeout(tick,document.getElementById('cq-early')?150:500);});};
  api.storage.onChanged?.addListener((c,a)=>{if(a==='local'&&c.settings){const n=qOn(c.settings.newValue||{});if(!n){flag(false);uncover();}if(!n&&on)off();else if(n&&!on){tries=0;tick();}}});
@@ -252,7 +468,7 @@
  /* 5.18.0: 문제 해결 > 조용한 화면 진단 */
  api.runtime?.onMessage?.addListener((m,sn,reply)=>{if(m?.type!=='clarity518-quiet-diag')return;const run=async()=>{const st=(await store('get',['settings']))?.settings||{};const {loaded,all}=chapterImages();
    const imgs=[...document.images].filter(i=>!i.closest('[data-cq-host]'));const desc=i=>{const r=i.getBoundingClientRect();const data=[...i.attributes].filter(a=>/^data-/.test(a.name)).map(a=>a.name+(looksImg(a.value)?'=img':'')).slice(0,3).join(',');return `${Math.round(r.width)}x${Math.round(r.height)} nat ${i.naturalWidth}x${i.naturalHeight} src=${(i.getAttribute('src')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,40)}${data?' ['+data+']':''}`;};
-   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.27.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 뉴토끼 자동=${autoQ(st)} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
+   const G=globalThis.ClarityGuard;const lines=[`Clarity quiet 5.28.0 · ${location.hostname}`,`설정: 조용한 화면=${st.quiet596===true} · 뉴토끼 자동=${autoQ(st)} · 켜짐=${st.enabled!==false} · 사이트 인식=${!!(G?.webtoon?.(new URL(location.href))||R.reader(location.href))}`,
     `상태: 실행=${on} · 모드=${mode||'-'}${document.documentElement.classList.contains('clarity-quiet-text')?' (글)':''} · 재시도=${tries}/${late}`,`소설 본문: ${(()=>{const n=novelBox();return n?`${n.opaque?'글자를 읽을 수 없는 본문 영역':n.chars+'/'+n.all+'자'} (${n.box.tagName.toLowerCase()}${n.box.id?'#'+n.box.id:''}${typeof n.box.className==='string'&&n.box.className.trim()?'.'+n.box.className.trim().split(/\s+/)[0]:''})`:(()=>{let all=0;const tot=new Map();const tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let x=tw.nextNode();x;x=tw.nextNode()){const len=x.textContent.replace(/\s+/g,'').length;if(len<2)continue;all+=len;const pe=x.parentElement;if(pe)tot.set(pe,(tot.get(pe)||0)+len);}const top=[...tot.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([e,v])=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/)[0]:'')+' '+v);return `찾지 못함 (전체 글자 ${all}, 글이 많은 곳: ${top.join(' / ')})`;})();})()}`,`판정: 회차=${isChapter()} · 홈=${isHome()} · 회차 목록 링크=${episodeLinks().length}`,`그림: 전체 ${imgs.length} · 로드된 만화 그림 ${loaded.length} · 회차 그림(지연 포함) ${all.length} · 화면 높이 ${innerHeight}`,
     ...imgs.filter(i=>{const r=i.getBoundingClientRect();return r.width>=innerWidth*.3||lazyImg(i);}).slice(0,8).map((i,n)=>`#${n+1} ${desc(i)}`)];
    /* 5.18.1: pictures that are not <img> (canvas, background images, frames), the biggest picture containers, and the comments */
