@@ -1,6 +1,6 @@
 # Known issues
 
-Status: experimental, v5.32.3.
+Status: experimental, v5.32.4.
 
 1. Original image requests may fail with HTTP 403 or unreadable cross-origin pixels. Since 5.1.3/5.1.4 a same-origin hidden frame reads referrer-protected originals; confirmed on Orion iOS for one site (2026-11-30). Sites whose policies block framing still fall back to screen capture.
 2. Orion iOS capture requests can fail or time out. Six-point calibration (3 px) can still be visible once per viewport size; the stored map is reused afterwards and rejected if page probes disagree. Not verified on-device.
@@ -25,5 +25,6 @@ Status: experimental, v5.32.3.
 20. Page colour (5.32.0): the glow and tint come from a cover the page shows. When the cover cannot be read (a server that refuses both the page and the extension), the page keeps the blurred cover and a neutral lavender tint. A cover that is mostly grey gives a grey glow.
 21. 선명도 and the second-copy notice (5.32.0): 자연스럽게 is the new default; the measured numbers come from a test picture, not from the phone. The notice only finds an earlier Clarity that is running on the page; an earlier copy that is installed but turned off is not found, and the newest copy cannot turn another one off.
 22. Site view on the real newtoki (5.32.2): the site view is made from what the page shows, and the test pages follow an older newtoki layout. On the current newtoki some buttons were reported to end on the site's own page or do nothing; the cause is not confirmed. 조용한 화면 진단 lists the last taps and the screens chosen, which is what is needed to fix it.
+23. Next chapter on the real newtoki (5.32.4): the chapter hidden as a banner wall and the late pictures were found on test pages, not on the real site; the shape of newtoki's real loading picture is not known. If the quiet view still does not come after 다음화, 조용한 화면 진단 on that page shows '광고로 숨긴 그림 묶음' when the ad guard hid the chapter, and the 최근 기록 lines show where 다음화 led.
 
 Required before a stable release: actual-device testing, stage-specific logs, visible-output checks, pixel comparisons, continuous scrolling and memory tests, third-party model license clearance.

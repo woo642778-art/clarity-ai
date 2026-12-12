@@ -10,7 +10,7 @@
 (()=>{try{if(window!==top||!/^https?:$/.test(location.protocol))return;const api=globalThis.browser||globalThis.chrome;const mine=new URL(api.runtime.getURL('bridge-400.js'),location.href).origin;const others=new Set();let shown=false;
  const warn=()=>{if(shown)return;shown=true;const go=()=>{const h=document.createElement('div');h.setAttribute('data-clarity-twins-note','');const sr=h.attachShadow({mode:'closed'});const b=document.createElement('div');
    b.style.cssText='position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:2147483647;padding:14px 16px;border-radius:22px;background:rgba(28,28,32,.86);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);color:#f5f5f7;font:600 14px/1.45 -apple-system,system-ui,sans-serif;box-shadow:0 0 0 .5px rgba(255,255,255,.14) inset,0 12px 36px rgba(0,0,0,.45)';
-   b.innerHTML='<div style="font-size:15px;font-weight:700;margin-bottom:4px">Clarity가 두 개 켜져 있습니다</div><div style="font-weight:500;color:rgba(235,235,245,.72)">이전 버전이 새 화면을 덮고 있습니다. Orion 설정 › 확장 프로그램에서 이전 Clarity를 지우고 <b style="color:#fff">5.32.3</b> 하나만 남겨 주세요.</div>';
+   b.innerHTML='<div style="font-size:15px;font-weight:700;margin-bottom:4px">Clarity가 두 개 켜져 있습니다</div><div style="font-weight:500;color:rgba(235,235,245,.72)">이전 버전이 새 화면을 덮고 있습니다. Orion 설정 › 확장 프로그램에서 이전 Clarity를 지우고 <b style="color:#fff">5.32.4</b> 하나만 남겨 주세요.</div>';
    b.onclick=()=>h.remove();sr.append(b);(document.body||document.documentElement).append(h);setTimeout(()=>h.remove(),12000);};document.body?go():addEventListener('DOMContentLoaded',go,{once:true});};
  const see=n=>{if(n.tagName!=='SCRIPT')return;const src=n.getAttribute('src')||'';if(!/\/bridge-400\.js(?:[?#]|$)/.test(src))return;let o='';try{o=new URL(src,location.href).origin;}catch{return;}if(o===mine||others.has(o))return;others.add(o);try{document.documentElement.setAttribute('data-clarity-twins',String(others.size));}catch{}warn();};
  const ob=new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1)see(n);});ob.observe(document,{childList:true,subtree:true});setTimeout(()=>ob.disconnect(),30000);}catch{}})();
@@ -27,11 +27,13 @@
 (()=>{'use strict';try{
  if(window!==top||!/^https?:$/.test(location.protocol))return;
  if(localStorage.getItem('clarity597.quiet')!=='1')return;
- const st=document.createElement('style');st.id='cq-early';st.textContent='html{background:#08080a!important}body{opacity:0!important}';
+ /* 5.32.4: after 다음화 the next chapter's pictures can take a few seconds; the cover then stays up to 6 s (quiet-596.js lifts it as soon as the chapter is drawn) and says what is happening */
+ let viaNext=false;try{viaNext=Date.now()-(+sessionStorage.getItem('clarity525.next')||0)<15000;}catch{}
+ const st=document.createElement('style');st.id='cq-early';st.textContent='html{background:#08080a!important}body{opacity:0!important}'+(viaNext?'html::after{content:"다음 화 불러오는 중";position:fixed;left:0;right:0;top:46%;text-align:center;color:rgba(235,235,245,.6);font:500 14px/1.4 -apple-system,system-ui,sans-serif;letter-spacing:.02em;pointer-events:none;z-index:2147483647}':'');
  const put=()=>{const r=document.head||document.documentElement;if(!r)return false;if(!st.isConnected)r.append(st);return true;};
  if(!put()){const mo=new MutationObserver(()=>{if(put())mo.disconnect();});mo.observe(document,{childList:true,subtree:true});setTimeout(()=>mo.disconnect(),1800);}
  // 5.24.0: 1.8 s at most (was 3 s), so a page that turns out not to be a chapter is never dark for long
- setTimeout(()=>st.remove(),1800);
+ setTimeout(()=>st.remove(),viaNext?6000:1800);
 }catch{}})();
 /* 5.25.0: gambling and adult banners are hidden before the first paint. Two sources: what the ad guard hid on this site before
    (clarity525.ads in the site's storage: the banners' link servers and picture addresses), and, on webtoon sites, banners whose
