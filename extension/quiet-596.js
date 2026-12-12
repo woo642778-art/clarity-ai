@@ -78,7 +78,7 @@
    const j=(kind==='next')===desc?i-1:i+1;const t=o[j];if(!t)return null;let href='';try{if(/^(?:https?:|\/)/.test(t.value))href=new URL(t.value,location.href).href;}catch{}
    const a=document.createElement('a');a.textContent=clean2(t.textContent);if(href)a.href=href;else a.onclick=()=>{sel.value=t.value;sel.dispatchEvent(new Event('change',{bubbles:true}));};return a;}return null;}
  const clean2=s=>String(s||'').replace(/\s+/g,' ').trim();
- function press(kind){const el=navEl(kind);if(!el){toast(kind==='next'?'다음화가 없습니다':kind==='prev'?'이전화가 없습니다':'목록을 찾지 못했습니다');return;}stopAuto();/* 5.30.0: the episode menu's choice is not in the page */if(!el.isConnected&&el.href)location.href=el.href;else el.click();}
+ function press(kind){const el=navEl(kind);if(!el){toast(kind==='next'?'다음화가 없습니다':kind==='prev'?'이전화가 없습니다':'목록을 찾지 못했습니다');return;}stopAuto();/* 5.32.2: like the automatic next chapter, a link with a real address is opened by its address: a script's click on the site's hidden button (the quiet view hides the site's own bar) did nothing on some sites. 5.30.0: the episode menu's choice is not in the page */const h=el.getAttribute?.('href')||'';log596('누름 '+(kind==='next'?'다음화':kind==='prev'?'이전화':'목록'));if((el.tagName==='A'||!el.isConnected)&&el.href&&!/^(?:#|javascript:)/i.test(h||el.href)){try{sessionStorage.setItem('clarity525.next',String(Date.now()));}catch{}location.assign(new URL(el.href,location.href).href);}else el.click();}
 
  /* 5.30.0: 유리 투명도 (settings.glass530): one CSS variable on the page's root that every Clarity layer reads */
  (()=>{const put=v=>{const n=Number.isFinite(+v)?Math.max(0,Math.min(100,+v)):72;try{document.documentElement.style.setProperty('--clarity-clear',String(n/100));}catch{}};
