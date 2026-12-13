@@ -1,9 +1,9 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-const BUILD='5.32.5';
+const BUILD='5.33.0';
 // Ad, popup and redirect protection is always on: it has no switch in the panel any more.
 const ALWAYS={adblock:true,popupGuard:true,webtoonGuard:true,colorGrade:false,restore:false};
-const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,quiet596:false,quietNewtoki527:true,autoNext525:true,...ALWAYS};
+const defaults={enabled:true,upscale:true,mode:'uhd',instant513:true,displayFallback:false,strictAll:false,quiet596:false,autoNext525:true,...ALWAYS};
 const MODES={'uhd-live':'가장 빠르게 4K로 표시합니다. 빠르게 넘겨 볼 때 좋습니다.',uhd:'스크롤을 따라가며 4K로 표시합니다. 대부분의 경우 이 설정이 좋습니다.','uhd-detail':'선과 글자를 가장 정밀하게 복원합니다. 처리가 조금 느립니다.'};
 // Modes removed from the panel in 5.10.0 map to the nearest remaining one.
 const LEGACY={fast:'uhd-live',ai:'uhd',strong:'uhd'};
@@ -15,7 +15,7 @@ async function save(){/* 5.32.0: keep the 유리 투명도 slider's value (glass
 
 function render(){
  const on=settings.enabled;
- $('enabled').checked=on;$('upscale').checked=!!settings.upscale;$('instant513').checked=!!settings.instant513;$('quiet596').checked=!!settings.quiet596;$('quiet596').disabled=!on;$('quietNewtoki527').checked=settings.quietNewtoki527!==false;$('quietNewtoki527').disabled=!on;$('autoNext525').checked=settings.autoNext525!==false;$('autoNext525').disabled=!on;
+ $('enabled').checked=on;$('upscale').checked=!!settings.upscale;$('instant513').checked=!!settings.instant513;$('quiet596').checked=!!settings.quiet596;$('quiet596').disabled=!on;$('autoNext525').checked=settings.autoNext525!==false;$('autoNext525').disabled=!on;
  $('upscale').disabled=!on;
  document.querySelectorAll('[name=mode]').forEach(r=>{r.checked=r.value===settings.mode;r.disabled=!on||!settings.upscale;});
  /* 5.32.0: 선명도 */const tune=['natural','clear','strong'].includes(settings.tune532)?settings.tune532:'natural';document.querySelectorAll('[name=tune]').forEach(r=>{r.checked=r.value===tune;r.disabled=!on||!settings.upscale;});{const th=document.getElementById('tuneHelp');if(th)th.textContent={natural:'원본 느낌을 살려 가볍게 선명하게 합니다.',clear:'선과 글자를 조금 더 또렷하게 합니다.',strong:'5.32.0까지의 강한 선명도와 대비입니다.'}[tune];}
@@ -102,7 +102,7 @@ async function act(fn){try{await fn();}catch(e){note(e.message);}}
   if(stored.mode!==settings.mode||stored.adblock===false||stored.popupGuard===false||stored.webtoonGuard===false)save();
  }catch{}
  render();
- for(const k of ['enabled','upscale','instant513','quiet596','quietNewtoki527','autoNext525'])$(k).onchange=()=>{settings[k]=$(k).checked;render();save();status();};
+ for(const k of ['enabled','upscale','instant513','quiet596','autoNext525'])$(k).onchange=()=>{settings[k]=$(k).checked;render();save();status();};
  document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{settings.mode=r.value;render();save();});
  document.querySelectorAll('[name=tune]').forEach(r=>r.onchange=()=>{settings.tune532=r.value;render();save();});
  $('reloadMain').onclick=$('reloadTab').onclick=reload;
